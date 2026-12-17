@@ -67,3 +67,29 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 **How it works:** Only the text changed. The Couchbase bucket (`tbank`), the GitHub repo and the project folder keep their names.
 
 **Open questions:** None.
+
+## 2026-12-17: Storage interface and in-memory version
+
+**What:** Added the `Store` interface and its data types in `app/store/base.py`, an in-memory version in `app/store/in_memory_store.py`, and tests in `tests/test_store.py`. `pytest.ini` lets the tests import `app`.
+
+**Why:** The app depends on one list of database operations, so Couchbase can later be swapped for Postgres without changing app code. The in-memory version lets us test without a database.
+
+**How it works:**
+- `Store` lists the operations for policies, customers, memory and the answer cache. A backend must implement all of them.
+- The caller creates embeddings. Scores are cosine similarity, where higher is closer.
+- Every memory read or delete needs a customer id, so one customer's memory can't appear in another's search.
+- Each cached answer has an `expires_at` time. `find_answer` ignores an answer from that moment on, and an expired answer can't hide a valid one.
+- The shared tests run against every backend listed in the `store` fixture. Couchbase and Postgres will be added there.
+
+**Decisions:**
+- Old messages are found by recency only. Facts are found by meaning.
+- The whole cache is cleared when policies are reloaded. The loading script must call `clear_answers()`.
+- Cache expiry is stored as `expires_at` on the answer, not passed as a duration, so every backend checks the same moment.
+
+**Docs consulted:**
+- [Manage expiration](https://docs.couchbase.com/server/current/manage/manage-expiration.html) and [view operations](https://docs.couchbase.com/server/current/learn/views/views-operation.html), seen through search summaries only. They say expired documents are removed by a background process, and can stay in a view index until then.
+
+**Open questions:**
+- Does the same delay affect SQL++ and vector indexes in 8.0? Not confirmed. The Couchbase version should filter on `expires_at` as well as using document expiry.
+- How long should cached answers live? The app will decide when the cache is connected.
+- The check that stops personal answers being cached is not built yet. It belongs in the app, before `save_answer` is called.
