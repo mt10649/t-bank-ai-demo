@@ -37,5 +37,6 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 - [Server 8.0: storage engines](https://docs.couchbase.com/server/8.0/learn/buckets-memory-and-storage/storage-engines.html) and [create bucket REST API](https://docs.couchbase.com/server/8.0/rest-api/rest-bucket-create.html)
 - The `storage_backend` argument and the exception import path were confirmed in the installed SDK 4.7.0, because the online pages for them didn't load. The online API reference is for 4.7.1.
 
-**Open questions:**
-- This script imports the Couchbase SDK outside `app/store/`, which `CLAUDE.md` forbids as written. Should the rule exempt setup scripts in `docker/`?
+**Decision:** This script imports the Couchbase SDK outside `app/store/`. `CLAUDE.md` now allows that for setup/admin scripts in `docker/`, as long as they don't read or write application data.
+
+**Open questions:** None.
