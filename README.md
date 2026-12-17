@@ -1,2 +1,19 @@
-# t-bank-ai-demo
-bank AI demo
+# T-Bank AI Demo
+
+A learning build: a chat assistant for a fictional bank. It answers policy questions using retrieval-augmented generation (RAG) over the bank's policy documents, with citations to the source text. It also keeps a separate memory for each customer, and uses a semantic cache to reuse answers to general policy questions that are close in meaning.
+
+**All data is fictional.** T-Bank is not a real bank, and this project uses no real customer data.
+
+## Stack
+
+- Python 3.13
+- Couchbase Server Enterprise Edition 8.0.2, running in Docker
+- Claude, through the Claude API
+- sentence-transformers for local embeddings
+- Streamlit for the chat UI
+
+## Status
+
+Status: in progress, Phase 0 setup done. The features above are planned and not built yet.
+
+Built with [Claude Code](https://claude.com/claude-code).
