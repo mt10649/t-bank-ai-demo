@@ -36,6 +36,7 @@ Bucket `tbank`:
 ## Architecture rules
 
 - **One storage interface.** Every database call goes through the abstract interface in `app/store/base.py`. The Couchbase implementation lives in `app/store/couchbase_store.py`. Nothing outside `app/store/` imports the Couchbase SDK or writes SQL++.
+  - Exception: setup/admin scripts in `docker/` (creating buckets, scopes, collections and indexes) may use the Couchbase SDK directly. They must not read or write application data; anything the app does at runtime goes through `app/store/base.py`.
 - A **Postgres + pgvector** implementation comes later. Keep the interface backend-neutral: no Couchbase-specific types, keyspace names or query strings in method signatures or return values.
 - **Cache only general policy answers.** Never write an answer to `cache.answers` if it used customer profile data, memory, or anything specific to one customer. Make that decision explicit in code and cover it with a test.
 
@@ -63,6 +64,7 @@ Bucket `tbank`:
 ```bash
 source .venv/bin/activate
 pip install -r requirements.txt
+python docker/setup_couchbase.py  # create bucket, scopes, collections (safe to re-run)
 pytest                      # run tests
 streamlit run <app entry>   # entry point not created yet; update this line when it exists
 ```
