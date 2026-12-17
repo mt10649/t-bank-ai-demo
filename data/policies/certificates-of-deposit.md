@@ -4,7 +4,7 @@
 
 ## Overview
 
-A T-Bank CD holds a fixed deposit for a fixed term at a fixed rate. The rate does not change during the term. No deposits can be added after opening.
+A Fernhollow Bank CD holds a fixed deposit for a fixed term at a fixed rate. The rate does not change during the term. No deposits can be added after opening.
 
 ## Minimum Deposit
 
@@ -48,4 +48,4 @@ The early withdrawal penalty is waived if an account owner dies or is declared l
 
 ## Maturity and Renewal
 
-T-Bank sends a notice 30 days before maturity. After the maturity date there is a 10-calendar-day grace period to withdraw, add money or change the term without a penalty. If the customer does nothing, the CD renews for the same term at the rate offered on the maturity date.
+Fernhollow Bank sends a notice 30 days before maturity. After the maturity date there is a 10-calendar-day grace period to withdraw, add money or change the term without a penalty. If the customer does nothing, the CD renews for the same term at the rate offered on the maturity date.

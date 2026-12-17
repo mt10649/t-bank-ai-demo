@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## Project
 
-**T-Bank AI demo** is a learning build: a chat assistant for a *fictional* bank. It has three parts:
+**Fernhollow Bank AI demo** is a learning build: a chat assistant for a *fictional* bank. It has three parts:
 
 1. **RAG.** Vector search over the bank's policy documents. Answers cite the source chunks they used.
 2. **Per-customer agent memory.** Each customer's conversation turns and extracted facts are stored and recalled.

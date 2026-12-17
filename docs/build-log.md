@@ -56,5 +56,14 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 
 **Docs consulted:** None. This step uses no database or library APIs beyond the Python standard library.
 
-**Open questions:**
-- Real banks use the T-Bank name. The data files say they are not affiliated with any real bank, but should the project use a different name?
+**Open questions:** None. The bank's name was settled in the next entry.
+
+## 2026-12-17: Renamed the fictional bank to Fernhollow Bank
+
+**What:** Replaced "T-Bank" with "Fernhollow Bank" in the sample data, README, `CLAUDE.md` and the setup script's description.
+
+**Why:** Real banks use the T-Bank name. A quick web search found no bank called Fernhollow Bank; it was not a trademark check.
+
+**How it works:** Only the text changed. The Couchbase bucket (`tbank`), the GitHub repo and the project folder keep their names.
+
+**Open questions:** None.

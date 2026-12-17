@@ -22,7 +22,7 @@ Rates for new loans, effective January 1, 2026. The final rate depends on credit
 
 ## Private Mortgage Insurance (PMI)
 
-PMI is required when the down payment is below 20%. A customer who is current on payments can ask to remove it once the loan balance reaches 80% of the home's original value. T-Bank removes it automatically at 78%.
+PMI is required when the down payment is below 20%. A customer who is current on payments can ask to remove it once the loan balance reaches 80% of the home's original value. Fernhollow Bank removes it automatically at 78%.
 
 ## Fees and Closing Costs
 
@@ -38,8 +38,8 @@ Payments are due on the 1st of each month, with a 15-day grace period. A payment
 
 ## Extra Payments and Early Payoff
 
-T-Bank charges no prepayment penalty. Customers can make extra principal payments or pay off the loan at any time. A payoff quote is free and valid for 10 days.
+Fernhollow Bank charges no prepayment penalty. Customers can make extra principal payments or pay off the loan at any time. A payoff quote is free and valid for 10 days.
 
 ## Payment Difficulty
 
-Customers who expect to miss a payment should contact T-Bank before the due date. Options may include a repayment plan, a pause of up to 3 months or a loan modification. Approval is case by case, and paused payments must still be repaid.
+Customers who expect to miss a payment should contact Fernhollow Bank before the due date. Options may include a repayment plan, a pause of up to 3 months or a loan modification. Approval is case by case, and paused payments must still be repaid.

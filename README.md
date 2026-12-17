@@ -1,8 +1,8 @@
-# T-Bank AI Demo
+# Fernhollow Bank AI Demo
 
 A learning build: a chat assistant for a fictional bank. It answers policy questions using retrieval-augmented generation (RAG) over the bank's policy documents, with citations to the source text. It also keeps a separate memory for each customer, and uses a semantic cache to reuse answers to general policy questions that are close in meaning.
 
-**All data is fictional.** T-Bank is not a real bank, and this project uses no real customer data.
+**All data is fictional.** This project is not affiliated with any real bank and uses no real customer data.
 
 ## Stack
 

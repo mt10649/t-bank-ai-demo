@@ -34,7 +34,7 @@ Source: `policies/savings-accounts.md`, Interest Rates
 
 ## How many withdrawals can I make from savings?
 
-You get 6 free online, mobile or phone withdrawals and transfers per statement cycle, then pay $5 each. Branch and T-Bank ATM withdrawals don't count.
+You get 6 free online, mobile or phone withdrawals and transfers per statement cycle, then pay $5 each. Branch and Fernhollow Bank ATM withdrawals don't count.
 
 Source: `policies/savings-accounts.md`, Withdrawal Limits
 
@@ -44,7 +44,7 @@ Keep a daily balance of $500 or more, receive at least $500 in direct deposits p
 
 Source: `policies/checking-accounts.md`, How to Avoid the Monthly Fee
 
-## Does T-Bank charge for using another bank's ATM?
+## Does Fernhollow Bank charge for using another bank's ATM?
 
 Yes, $2.50 per withdrawal. Plus Checking includes 4 free per statement cycle. The ATM's owner may also charge a fee.
 
@@ -86,7 +86,7 @@ Payments are due on the 1st, with a 15-day grace period. After the 16th, the lat
 
 Source: `policies/mortgages.md`, Payments and Late Fees
 
-## Do I get anything for having several T-Bank products?
+## Do I get anything for having several Fernhollow Bank products?
 
 Yes, if you have Plus Checking and at least one other product. Benefits include an extra 0.10 percentage points on new and renewing CDs, and a 0.125 point discount on a new mortgage with autopay.
 

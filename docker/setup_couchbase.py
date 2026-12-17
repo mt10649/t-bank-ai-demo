@@ -1,4 +1,4 @@
-"""Create the Couchbase bucket, scopes and collections for the T-Bank demo.
+"""Create the Couchbase bucket, scopes and collections for the Fernhollow Bank demo.
 
 Run from anywhere, with the virtual environment active:
 

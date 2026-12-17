@@ -4,7 +4,7 @@
 
 ## Account Types
 
-T-Bank offers two checking accounts: Basic Checking, which earns no interest, and Plus Checking, which earns 0.10% APY. Either can be opened with $25.
+Fernhollow Bank offers two checking accounts: Basic Checking, which earns no interest, and Plus Checking, which earns 0.10% APY. Either can be opened with $25.
 
 ## Monthly Maintenance Fees
 
@@ -21,11 +21,11 @@ Basic Checking: the fee is waived for any statement cycle that meets one of thes
 - Direct deposits total $500 or more.
 - The account owner is under 24.
 
-Plus Checking: the fee is waived for any statement cycle in which combined T-Bank checking, savings and CD balances stay at $10,000 or more.
+Plus Checking: the fee is waived for any statement cycle in which combined Fernhollow Bank checking, savings and CD balances stay at $10,000 or more.
 
 ## ATM Fees
 
-T-Bank ATMs are free. At other banks' ATMs, T-Bank charges $2.50 per withdrawal. Plus Checking includes 4 of these withdrawals free per statement cycle. The ATM's owner may charge its own fee, which T-Bank does not refund.
+Fernhollow Bank ATMs are free. At other banks' ATMs, Fernhollow Bank charges $2.50 per withdrawal. Plus Checking includes 4 of these withdrawals free per statement cycle. The ATM's owner may charge its own fee, which Fernhollow Bank does not refund.
 
 ## Other Service Fees
 

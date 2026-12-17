@@ -34,8 +34,8 @@ A domestic wire needs the recipient's name, address, account number and bank rou
 
 ## Cancellations and Recalls
 
-An international wire can be canceled for a full refund within 30 minutes of payment, if the recipient has not yet received the money. Domestic wires cannot be canceled once sent. T-Bank can request a recall for $25, but the return of the money is not guaranteed.
+An international wire can be canceled for a full refund within 30 minutes of payment, if the recipient has not yet received the money. Domestic wires cannot be canceled once sent. Fernhollow Bank can request a recall for $25, but the return of the money is not guaranteed.
 
 ## Fraud Safety
 
-T-Bank never asks customers to wire money to protect their account. Customers who suspect fraud should contact T-Bank immediately.
+Fernhollow Bank never asks customers to wire money to protect their account. Customers who suspect fraud should contact Fernhollow Bank immediately.

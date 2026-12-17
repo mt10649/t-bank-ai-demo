@@ -4,7 +4,7 @@
 
 ## Account Types
 
-T-Bank offers two savings accounts: Everyday Savings, for getting started, and High-Yield Savings, for larger balances.
+Fernhollow Bank offers two savings accounts: Everyday Savings, for getting started, and High-Yield Savings, for larger balances.
 
 ## Minimum Opening Deposit
 
@@ -28,7 +28,7 @@ Everyday Savings costs $4 per month. The fee is waived if the daily balance stay
 
 ## Withdrawal Limits
 
-Each statement cycle includes 6 free online, mobile or phone withdrawals and transfers. Each one after that costs $5. Withdrawals at a branch or T-Bank ATM do not count toward the limit, and neither do automatic overdraft transfers.
+Each statement cycle includes 6 free online, mobile or phone withdrawals and transfers. Each one after that costs $5. Withdrawals at a branch or Fernhollow Bank ATM do not count toward the limit, and neither do automatic overdraft transfers.
 
 ## Closing an Account
 

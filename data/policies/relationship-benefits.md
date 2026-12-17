@@ -4,7 +4,7 @@
 
 ## Who Qualifies
 
-Relationship benefits are for customers with an open Plus Checking account and at least one other T-Bank product: a savings account, CD or mortgage. Enrollment is automatic. Basic Checking does not qualify.
+Relationship benefits are for customers with an open Plus Checking account and at least one other Fernhollow Bank product: a savings account, CD or mortgage. Enrollment is automatic. Basic Checking does not qualify.
 
 ## CD Rate Bonus
 
