@@ -40,3 +40,21 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 **Decision:** This script imports the Couchbase SDK outside `app/store/`. `CLAUDE.md` now allows that for setup/admin scripts in `docker/`, as long as they don't read or write application data.
 
 **Open questions:** None.
+
+## 2026-12-17: Fictional sample data (Phase 1)
+
+**What:** Added seven policy documents in `data/policies/`, a 15-question FAQ in `data/faq.md`, and six customers in `data/customers.json`. Checks are in `tests/test_sample_data.py`.
+
+**Why:** RAG needs documents to search, and customer memory needs customers. Invented data lets us build both without any real bank or customer information.
+
+**How it works:**
+- Each policy is split into `##` sections, so an answer can cite a file and section, such as `certificates-of-deposit.md`, Early Withdrawal Penalties.
+- Each FAQ answer names the policy section it came from.
+- Customer products include details such as term, rate and balance, so personal questions have a specific answer. Maria's 12-month CD, for example, falls under the 180-day penalty.
+- Every file starts with a notice that it is fictional. JSON has no comments, so `customers.json` uses a `_notice` field, and the customer list is under `customers`.
+- The tests check the notices, the customers, and that every FAQ source points to a real section. They don't check that the numbers in the FAQ match the policies.
+
+**Docs consulted:** None. This step uses no database or library APIs beyond the Python standard library.
+
+**Open questions:**
+- Real banks use the T-Bank name. The data files say they are not affiliated with any real bank, but should the project use a different name?

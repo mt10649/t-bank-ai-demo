@@ -1,0 +1,53 @@
+{
+  "_notice": "Fictional sample data for a demo. These are not real people or accounts.",
+  "customers": [
+    {
+      "id": "cust-001",
+      "name": "Maria Alvarez",
+      "products": [
+        {"type": "cd", "name": "12-month CD", "term_months": 12, "balance": 20000, "apy_percent": 4.10, "opened": "2026-06-15", "matures": "2027-06-15"},
+        {"type": "mortgage", "name": "30-year fixed mortgage", "original_amount": 320000, "balance": 307300, "interest_rate_percent": 6.25, "opened": "2023-09-01"}
+      ]
+    },
+    {
+      "id": "cust-002",
+      "name": "Devon Pike",
+      "products": [
+        {"type": "checking", "name": "Basic Checking", "balance": 340, "overdraft_opt_in": false},
+        {"type": "savings", "name": "Everyday Savings", "balance": 850, "linked_for_overdraft": true}
+      ]
+    },
+    {
+      "id": "cust-003",
+      "name": "Priyanka Osei",
+      "products": [
+        {"type": "checking", "name": "Plus Checking", "balance": 6200, "overdraft_opt_in": false},
+        {"type": "savings", "name": "High-Yield Savings", "balance": 28000, "linked_for_overdraft": false},
+        {"type": "cd", "name": "60-month CD", "term_months": 60, "balance": 15000, "apy_percent": 3.75, "opened": "2024-03-01", "matures": "2029-03-01"}
+      ]
+    },
+    {
+      "id": "cust-004",
+      "name": "Tobias Lindqvist",
+      "products": [
+        {"type": "checking", "name": "Basic Checking", "balance": 95, "overdraft_opt_in": true}
+      ]
+    },
+    {
+      "id": "cust-005",
+      "name": "Hana Whitcombe",
+      "products": [
+        {"type": "checking", "name": "Plus Checking", "balance": 11800, "overdraft_opt_in": true},
+        {"type": "mortgage", "name": "15-year fixed mortgage", "original_amount": 240000, "balance": 233000, "interest_rate_percent": 5.575, "autopay_discount": true, "opened": "2026-03-01"}
+      ]
+    },
+    {
+      "id": "cust-006",
+      "name": "Leo Marchetti",
+      "products": [
+        {"type": "savings", "name": "Everyday Savings", "balance": 210, "linked_for_overdraft": false},
+        {"type": "cd", "name": "6-month CD", "term_months": 6, "balance": 5000, "apy_percent": 3.90, "opened": "2026-07-10", "matures": "2027-01-10"}
+      ]
+    }
+  ]
+}
