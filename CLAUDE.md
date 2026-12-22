@@ -68,6 +68,7 @@ python docker/setup_couchbase.py  # create bucket, scopes, collections (safe to 
 python docker/create_indexes.py   # create query + Search vector indexes (safe to re-run)
 CB_BUCKET=tbank_test python docker/setup_couchbase.py   # same for the test bucket
 CB_BUCKET=tbank_test python docker/create_indexes.py
+python -m app.ingest              # load policies, FAQ and customers; clears the answer cache (safe to re-run)
 pytest                      # run tests; Couchbase cases need CB_TEST_BUCKET, else they skip
 streamlit run <app entry>   # entry point not created yet; update this line when it exists
 ```

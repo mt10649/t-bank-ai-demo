@@ -175,3 +175,35 @@ With the full name, the server waited (about 60 ms longer). With the short name,
 - `LIMIT $limit` with a named parameter works (the tests pass), but I didn't find it on a docs page.
 - ~~The main `tbank` bucket still needs its indexes.~~ **Done:** `python docker/create_indexes.py` created all 8 in `tbank`.
 - `create_indexes.py` never changes an existing index. To change a definition, drop the index first.
+
+## 2026-12-22: Ingestion (policies, FAQ, customers)
+
+**What:**
+- `app/ingest.py` (`python -m app.ingest`): chunks the policies and FAQ, embeds them, saves chunks and customers, then clears the answer cache.
+- `app/embeddings.py`: an `Embedder` around all-MiniLM-L6-v2.
+- `open_store()` in `app/store/__init__.py`, which opens the database named in `.env`.
+- Tests in `tests/test_ingest.py`.
+
+**Why:** RAG needs the policy text in the store, with embeddings, and the memory features need the customers.
+
+**How it works:**
+- **Sections:** each `##` section becomes one chunk. Its `source` is the file name and its `section` is the heading, which together make the citation. The fictional-data notice and the `#` title aren't stored as chunk text.
+- **Size cap:** a section over 150 words is split at paragraph breaks, then sentence ends, then words. The parts keep the heading and get ids ending `-2`, `-3`.
+- **Ids** are stable, for example `overdraft.md#grace-period`. A re-run overwrites the same chunks, and `replace_chunks` drops any that no longer exist.
+- **What gets embedded:** "Title — Heading" followed by the text. The stored `text` is the plain section body. FAQ chunks keep their `Source:` line.
+- **Order of work:** everything is read, chunked and embedded before the first write. A bad file or a model failure leaves the store untouched (tested).
+- **Database access:** ingest uses only `Store` methods. `open_store()` imports Couchbase inside the function, so importing `app.store` doesn't load the SDK.
+
+**Checked:**
+- The model's own `sentence_bert_config.json` says `max_seq_length: 256` word pieces, and the loaded model reports 256 and 384 dimensions.
+- The longest real chunk, CD "Early Withdrawal Penalties", is 164 word pieces including the title and heading, so nothing is cut off.
+- 67 tests pass, on both backends.
+- `python -m app.ingest` against `tbank` loaded 8 files, 58 chunks (no splits) and 6 customers. A second run left exactly 58 chunks.
+- A sample search, "What does it cost if I take money out of my CD early?", returned the matching FAQ entry first (0.668). CD "Partial Withdrawals" came second (0.563).
+
+**Docs consulted:** the installed sentence-transformers 6.3.0 source (`SentenceTransformer.encode`, `get_embedding_dimension`, `max_seq_length`), and the model's downloaded config.
+
+**Open questions:**
+- **Leftovers:** chunks of a policy file deleted entirely, and customers removed from `customers.json`, stay in the store. The `Store` interface can't list sources. Accepted for now; a `list_sources()` method would fix it.
+- **Policy section ranking:** in the sample search, the policy section "Early Withdrawal Penalties" wasn't in the top 3, behind the FAQ and "Partial Withdrawals". Worth watching once RAG answers are built.
+- **Hugging Face check:** each model load checks the Hugging Face Hub without a token, and prints a warning. `HF_HUB_OFFLINE=1` could stop that once the model is cached.
