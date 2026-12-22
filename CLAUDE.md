@@ -50,7 +50,7 @@ Bucket `tbank`:
 
 - **Fictional data only.** Don't use real customer data, real people, or Couchbase internal code or material.
 - Secrets live in `.env`, which is gitignored and must **never** be committed or printed.
-- `.env.example` lists the **variable names only**, with no values. Update it whenever a new variable is added.
+- `.env.example` lists every variable. It may hold non-secret defaults (such as the local connection string or bucket name) but **no secrets**: passwords and API keys stay blank. Update it whenever a new variable is added.
 
 ## Working style
 
@@ -65,7 +65,10 @@ Bucket `tbank`:
 source .venv/bin/activate
 pip install -r requirements.txt
 python docker/setup_couchbase.py  # create bucket, scopes, collections (safe to re-run)
-pytest                      # run tests
+python docker/create_indexes.py   # create query + Search vector indexes (safe to re-run)
+CB_BUCKET=tbank_test python docker/setup_couchbase.py   # same for the test bucket
+CB_BUCKET=tbank_test python docker/create_indexes.py
+pytest                      # run tests; Couchbase cases need CB_TEST_BUCKET, else they skip
 streamlit run <app entry>   # entry point not created yet; update this line when it exists
 ```
 

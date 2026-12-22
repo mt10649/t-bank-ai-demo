@@ -93,3 +93,85 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 - Does the same delay affect SQL++ and vector indexes in 8.0? Not confirmed. The Couchbase version should filter on `expires_at` as well as using document expiry.
 - How long should cached answers live? The app will decide when the cache is connected.
 - The check that stops personal answers being cached is not built yet. It belongs in the app, before `save_answer` is called.
+
+## 2026-12-22: Test bucket, and a Search consistency experiment
+
+**What:** Created the `tbank_test` bucket (same scopes and collections as `tbank`) by running `CB_BUCKET=tbank_test python docker/setup_couchbase.py`. Then ran a throwaway experiment, kept outside the repo, to see whether a Search vector query can be made to see a document written just before it. Also changed `CLAUDE.md`: `.env.example` may hold non-secret defaults but no secrets.
+
+**Why:** The plan for `couchbase_store.py` uses Search Vector indexes for chunks, facts and cached answers. The shared tests write a document and immediately search for it, so the plan relied on `SearchOptions(consistent_with=MutationState(...))` to make the search wait for its own writes.
+
+**How it works / result:** A temporary Search index on `tbank_test.cache.answers` (vector field `embedding_unit`, 384 dims, `dot_product`, plus a number field). For each consistency mode, the experiment wrote 20 fresh documents, searched for each one immediately, and waited for it to be indexed before the next trial:
+
+| Query | No option | `consistent_with` | `REQUEST_PLUS` |
+|---|---|---|---|
+| Plain (numeric range) | 6/20 | 5/20 | 0/20 |
+| Vector | 2/20 | 6/20 | 6/20 |
+
+All queries returned in about 2 ms, so no mode made the server wait. The installed SDK does forward the mutation state as `scan_vectors` (`couchbase/protocol/classic/_search.py:314`). The effect is the same for plain and vector queries, so it isn't specific to vectors. Documents became searchable within about 0–0.5 s. For unit vectors, the returned `dot_product` score was the raw dot product (1.0 identical, 0.0 orthogonal).
+
+**Docs consulted:**
+- [Choose the right vector index](https://docs.couchbase.com/server/8.0/vector-index/use-vector-indexes.html), [vector index best practices](https://docs.couchbase.com/server/8.0/vector-index/vector-index-best-practices.html) (training and the minimum vector count), [create a Search vector index with REST](https://docs.couchbase.com/server/8.0/vector-search/create-vector-search-index-rest-api.html)
+- [Python SDK vector search](https://docs.couchbase.com/python-sdk/current/howtos/vector-searching-with-sdk.html), [expiration (8.0)](https://docs.couchbase.com/server/8.0/learn/data/expiration.html)
+- Installed SDK 4.7.0 source for `SearchIndex`, `VectorQuery.create(prefilter=...)`, `SearchOptions(consistent_with=...)` and `UpsertOptions(expiry=timedelta)`.
+
+**Follow-up: the index name in the consistency vectors.** The [Search request params page](https://docs.couchbase.com/server/8.0/search/search-request-params.html) shows `ctl.consistency.vectors` keyed by index name, but doesn't say which form of the name. Requests sent with `curl` to the scoped endpoint (`POST :8094/api/bucket/tbank_test/scope/cache/index/<name>/query`, from the [simple Search REST page](https://docs.couchbase.com/server/8.0/search/simple-search-rest-api.html)), 10 fresh documents each:
+
+| `at_plus` vectors keyed by | Plain | Vector |
+|---|---|---|
+| (no `ctl`) | 3/10 | 4/10 |
+| short name `probe_answers_vec` | 4/10 | 4/10 |
+| full name `tbank_test.cache.probe_answers_vec` | **10/10** | **10/10** |
+
+With the full name, the server waited (about 60 ms longer). With the short name, it silently ignored the vectors, with no error. Through the SDK, `scope.search("<short name>", ..., consistent_with=...)` behaved like the short-name case (3/10 and 0/10). `cluster.search("tbank_test.cache.<name>", ..., consistent_with=...)` got 10/10 for plain and vector queries, with no warnings.
+
+**Conclusion:** consistency works when the vectors are keyed by the full `bucket.scope.index` name. It looks like the SDK's scoped `search()` keys them by the short name. That's inferred from the matching results: the bytes the SDK sends weren't captured.
+
+**Open questions:**
+- ~~Why does the server ignore `consistent_with` and `REQUEST_PLUS` here?~~ **Resolved:** the consistency vectors must be keyed by the full index name (`bucket.scope.index`). The store will call `cluster.search()` with that name. (`REQUEST_PLUS` wasn't retested with the full name.)
+- Is the scoped-search behaviour an SDK bug worth reporting? Not checked against Couchbase's issue tracker.
+- ~~The pre-filter check (an expired answer must not hide a valid one) wasn't confirmed.~~ **Resolved** in the next entry: `test_expired_answer_does_not_hide_a_valid_one` passes against Couchbase.
+- `"similarity": "cosine"` may be supported for Search vector fields from 7.6.4 on. This was seen in a summary of [Search index params](https://docs.couchbase.com/server/8.0/search/search-index-params.html), not in quoted text. We use the approved `dot_product` + unit-vector workaround.
+
+## 2026-12-22: Couchbase store and indexes
+
+**What:**
+- `app/store/couchbase_store.py`: `CouchbaseStore`, the Couchbase version of the `Store` interface, and `CouchbaseSettings`, which reads the connection settings.
+- `docker/create_indexes.py`: creates five query (GSI) indexes and three Search vector indexes. Safe to re-run.
+- `app/store/vectors.py`: the cosine helper, moved out of the in-memory store, plus `unit_vector`.
+- `tests/test_store.py` now runs every shared test against both backends. The expiry-clock test now covers Couchbase too.
+- New offline tests: `tests/test_vectors.py`, and `tests/test_create_indexes.py`, which checks that the script and the store agree on index names, 384 dimensions and `dot_product`.
+- One sentence in `base.py`: searches see the store's own earlier writes, and writes made elsewhere may take a moment to appear.
+
+**Why:** This is the real database behind the interface. The shared tests prove it behaves the same as the in-memory version.
+
+**How it works:**
+- **Reads and writes by id** use key-value calls.
+- **Lists** (`list_customers`, `recent_turns`) use SQL++ with `REQUEST_PLUS`, so a query sees every earlier write.
+- **Similarity searches** go through Search vector indexes: `chunks_vec`, `facts_vec` and `answers_vec`.
+  - Each index covers a unit-length copy of the embedding (`embedding_unit`) and uses `dot_product`, which ranks the same as cosine.
+  - The documents are then fetched by id, and the score is recomputed as exact cosine from the original `embedding`.
+- **Seeing its own writes:** the store keeps the mutation tokens of its writes, per collection. It passes them as `consistent_with` to `cluster.search("bucket.scope.index", ...)`, because the scoped call is ignored (see the previous entry).
+- **Deletes** (`replace_chunks`, `delete_memory`, `clear_answers`) find ids with SQL++ and then remove each document by key, because SQL++ `DELETE` returns no mutation tokens.
+- **Customer isolation:** facts are pre-filtered inside the search on `customer_id` (a `keyword` field, so only exact matches), and checked again in Python.
+- **Cache expiry:**
+  1. A pre-filter inside the search skips answers with `expires_at_ms` before the current millisecond, so an expired answer can't take a valid one's place.
+  2. Python checks `expires_at > now` on every candidate. It looks at 5 candidates, not 1.
+  3. Document expiry is set as well, but only to tidy up. It is rounded up to at least 1 second, because the SDK drops fractions of a second and treats 0 as "never expire" (`couchbase/common/_transforms.py`).
+- **Test bucket:** the Couchbase tests use `CB_TEST_BUCKET` and empty it before each test. `delete_everything_for_tests()` refuses any bucket whose name doesn't end in `_test`.
+- **All-zero embeddings** are rejected with `ValueError`, because they have no direction to search by.
+
+**Checked:**
+- The full suite passes: 46 tests, both backends.
+- The Couchbase store tests passed 20 times in a row.
+- **Control run:** with `consistent_with` stripped out by a throwaway plugin, 5–7 of the 15 Couchbase tests failed on each of 5 runs. So the tests do catch a broken consistency setup.
+- `create_indexes.py` ran twice on `tbank_test`. The first run created everything; the second skipped everything.
+
+**Docs consulted:**
+- [Python SDK SQL++](https://docs.couchbase.com/python-sdk/current/howtos/n1ql-queries-with-sdk.html), [Python SDK vector search](https://docs.couchbase.com/python-sdk/current/howtos/vector-searching-with-sdk.html)
+- [Search request params (consistency)](https://docs.couchbase.com/server/8.0/search/search-request-params.html), [Search index params](https://docs.couchbase.com/server/8.0/search/search-index-params.html), [default analyzers (`keyword`)](https://docs.couchbase.com/server/8.0/search/default-analyzers-reference.html), [create a Search vector index with REST](https://docs.couchbase.com/server/8.0/vector-search/create-vector-search-index-rest-api.html), [expiration](https://docs.couchbase.com/server/8.0/learn/data/expiration.html)
+- Installed SDK 4.7.0 source for `Collection.upsert`/`remove`/`get`, `CollectionQueryIndexManager.create_index(ignore_if_exists=...)`, `ScopeSearchIndexManager`, `TermQuery`, `NumericRangeQuery`, `MutationState` and expiry conversion.
+
+**Open questions:**
+- `LIMIT $limit` with a named parameter works (the tests pass), but I didn't find it on a docs page.
+- ~~The main `tbank` bucket still needs its indexes.~~ **Done:** `python docker/create_indexes.py` created all 8 in `tbank`.
+- `create_indexes.py` never changes an existing index. To change a definition, drop the index first.

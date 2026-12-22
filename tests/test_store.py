@@ -1,11 +1,19 @@
-"""Behaviour every Store backend must share, plus in-memory-only clock tests.
+"""Behaviour every Store backend must share.
 
-To test another backend, add it to the `store` fixture.
+To test another backend, add it to the `make_store` fixture.
+
+The Couchbase tests run against the bucket named by CB_TEST_BUCKET (in .env or
+the environment), which they empty before every test. They are skipped if
+that setting is missing or the cluster can't be reached.
 """
 
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
+from couchbase.exceptions import CouchbaseException
+from dotenv import dotenv_values
 
 from app.store.base import (
     EMBEDDING_DIMENSIONS,
@@ -16,17 +24,49 @@ from app.store.base import (
     Fact,
     Turn,
 )
+from app.store.couchbase_store import CouchbaseSettings, CouchbaseStore
 from app.store.in_memory_store import InMemoryStore
 
 NOW = datetime.now(UTC)
 HOUR = timedelta(hours=1)
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
-@pytest.fixture(params=[InMemoryStore])
-def store(request):
-    store = request.param()
-    yield store
-    store.close()
+def couchbase_test_store(**kwargs):
+    environ = dotenv_values(ENV_FILE) | os.environ  # real environment wins
+    try:
+        settings = CouchbaseSettings.from_env("CB_TEST_BUCKET", environ)
+    except KeyError as missing:
+        pytest.skip(f"Couchbase tests need settings: {missing}")
+    try:
+        store = CouchbaseStore(settings, **kwargs)
+    except CouchbaseException as error:
+        pytest.skip(f"Couchbase not reachable ({type(error).__name__})")
+    store.delete_everything_for_tests()
+    return store
+
+
+@pytest.fixture(params=["in-memory", "couchbase"])
+def make_store(request):
+    """Returns a function that opens a fresh, empty store of one backend."""
+    opened = []
+
+    def make(**kwargs):
+        if request.param == "in-memory":
+            store = InMemoryStore(**kwargs)
+        else:
+            store = couchbase_test_store(**kwargs)
+        opened.append(store)
+        return store
+
+    yield make
+    for store in opened:
+        store.close()
+
+
+@pytest.fixture
+def store(make_store):
+    return make_store()
 
 
 def vector(x, y=0.0):
@@ -151,9 +191,9 @@ def test_clear_answers_empties_the_cache(store):
     assert store.find_answer(vector(1), min_similarity=0.0) is None
 
 
-def test_in_memory_answer_expires_exactly_at_expires_at():
+def test_answer_expires_exactly_at_expires_at(make_store):
     clock = [NOW]
-    store = InMemoryStore(now=lambda: clock[0])
+    store = make_store(now=lambda: clock[0])
     store.save_answer(answer("a", vector(1), expires_at=NOW + HOUR))
     clock[0] = NOW + HOUR - timedelta(seconds=1)
     assert store.find_answer(vector(1), min_similarity=0.9) is not None

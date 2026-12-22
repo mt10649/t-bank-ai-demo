@@ -8,6 +8,8 @@ Rules shared by every backend:
 - Scores are cosine similarity: higher is closer, 1.0 is the same direction.
 - Saving an item whose id already exists replaces it.
 - Datetimes must include a timezone.
+- Searches see this store's own earlier writes; writes made elsewhere may take
+  a moment to appear.
 """
 
 from abc import ABC, abstractmethod

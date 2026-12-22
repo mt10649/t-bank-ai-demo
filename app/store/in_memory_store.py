@@ -4,7 +4,6 @@ For tests and experiments: data disappears when the program ends, and searches
 compare against every item instead of using an index.
 """
 
-import math
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -20,12 +19,7 @@ from app.store.base import (
     check_embedding,
     check_limit,
 )
-
-
-def cosine_similarity(a: list[float], b: list[float]) -> float:
-    lengths = math.hypot(*a) * math.hypot(*b)
-    return math.sumprod(a, b) / lengths if lengths else 0.0
-
+from app.store.vectors import cosine_similarity
 
 def rank[T: (Chunk, Fact, CachedAnswer)](
     items: Iterable[T], embedding: list[float], limit: int
