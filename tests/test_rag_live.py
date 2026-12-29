@@ -4,6 +4,8 @@ Skipped unless switched on:
 
     RUN_LIVE_CLAUDE_TESTS=1 pytest tests/test_rag_live.py -rP
 
+tests/test_memory_live.py does the same for customer memory.
+
 Each call's full record is saved in live_test_records/ as soon as it returns,
 whatever pytest prints. -rP also prints the records of passing tests. Every run
 must be written up in docs/build-log.md (see CLAUDE.md).
@@ -38,19 +40,26 @@ ENV_FILE = ROOT / ".env"
 RECORD_FILE = ROOT / "live_test_records" / f"{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}.jsonl"
 
 
+def without_embeddings(value):
+    """A copy without the 384-number embeddings, which explain nothing."""
+    if isinstance(value, dict):
+        return {k: without_embeddings(v) for k, v in value.items() if k != "embedding"}
+    if isinstance(value, list):
+        return [without_embeddings(v) for v in value]
+    return value
+
+
 def save_record(question, model, result, path=RECORD_FILE):
     """Append everything about one result as a line of JSON."""
     record = {"time": datetime.now().isoformat(), "question": question, "model": model}
-    record |= asdict(result)
-    for match in record["matches"]:
-        del match["item"]["embedding"]  # 384 numbers that explain nothing
+    record |= without_embeddings(asdict(result))
     path.parent.mkdir(exist_ok=True)
     with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-@pytest.fixture(scope="module")
-def ask():
+def connect():
+    """The real policies, customers, embeddings and Claude client."""
     from app.embeddings import Embedder
 
     environ = dotenv_values(ENV_FILE) | os.environ  # real environment wins
@@ -58,6 +67,12 @@ def ask():
     client = Anthropic(api_key=environ.get("ANTHROPIC_API_KEY") or None)
     store, embedder = InMemoryStore(), Embedder()
     ingest(store, embedder)
+    return store, embedder, client, model
+
+
+@pytest.fixture(scope="module")
+def ask():
+    store, embedder, client, model = connect()
 
     def ask(question):
         result = answer_question(question, store, embedder, client, model)
