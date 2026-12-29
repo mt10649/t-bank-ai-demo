@@ -2,6 +2,12 @@
 
 Plain-language notes on what was built, why, and how it works. Newest entries at the bottom.
 
+## Later items
+
+Agreed for later, not designed or built yet.
+
+- **Hybrid retrieval for chunks** (logged 2026-12-29): combine vector search, keyword search and metadata filters. It may need a change to `search_chunks` in the `Store` interface, so ask before starting. Design it for both Couchbase and Postgres, with nothing backend-specific in the interface.
+
 ## 2026-12-16: Project guidance (CLAUDE.md)
 
 **What:** Added `CLAUDE.md` at the repo root. Claude Code reads it automatically at the start of every session.
@@ -207,3 +213,276 @@ With the full name, the server waited (about 60 ms longer). With the short name,
 - **Leftovers:** chunks of a policy file deleted entirely, and customers removed from `customers.json`, stay in the store. The `Store` interface can't list sources. Accepted for now; a `list_sources()` method would fix it.
 - **Policy section ranking:** in the sample search, the policy section "Early Withdrawal Penalties" wasn't in the top 3, behind the FAQ and "Partial Withdrawals". Worth watching once RAG answers are built.
 - **Hugging Face check:** each model load checks the Hugging Face Hub without a token, and prints a warning. `HF_HUB_OFFLINE=1` could stop that once the model is cached.
+
+## 2026-12-29: RAG answers with checked citations
+
+**What:**
+- `app/rag.py`: `answer_question()` finds the 5 closest chunks, asks Claude, and checks the reply before returning it.
+- `tests/test_rag.py`: offline tests. `tests/test_rag_live.py`: tests against the real model, skipped unless `RUN_LIVE_CLAUDE_TESTS=1`.
+- New setting `CLAUDE_MODEL` in `.env.example`, set to `claude-haiku-5-5`.
+
+**Why:** This is the first of the demo's three parts. A bank assistant must not guess, so an answer is only shown if its passages cite the policy text.
+
+**How it works:**
+- **Request:** each chunk is sent as a `search_result` block whose `source` is the chunk id. The question comes last. Effort is `low`.
+- **Citations:** the API returns the chunk id and position with each citation. Both must match a chunk in this request, or the citation is dropped and recorded. The file and section shown come from our chunk, not the reply.
+- **Every passage:** one uncited substantive passage rejects the whole answer. An uncited passage is harmless only if it is punctuation, a list marker, words from a short fixed list, or the exact "don't cover the rest" sentence.
+- **Three outcomes:** `answered`, `claude_declined` (Claude replied with the exact "couldn't find that" sentence) and `rejected` (our checks refused the reply). The customer sees the same message for the last two.
+- **Records:** a rejected result holds the reason and the failed passages. (At first the passages were left out of `repr()`; changed in the next entry.)
+- **Refusals and cut-off replies** are rejected, even if they contain citations.
+
+**Decisions:**
+- Haiku 5.5 costs $0.10 per million input tokens and $0.50 per million output tokens (prompts up to 100,000 tokens), checked 2026-12-29.
+- The setting isn't called `ANTHROPIC_MODEL`, because Claude Code uses that name and a shell value would override `.env`.
+- The live test fails if Claude guesses and our checks catch it. Only Claude declining by itself passes.
+- No minimum similarity score. For "Can I buy Bitcoin through Fernhollow Bank?" the best chunk scored 0.588, but the chunk that answers "What is the APY on a 24-month CD?" scored 0.502. A cut-off would confuse the two.
+
+**Checked:**
+- The full suite passes: 122 tests, with the 8 live tests skipped. One test sends the request through the real SDK with a fake network.
+- With the real embedding model, the expected chunk is in the top 5 for all three answerable live questions.
+- The live tests were run afterwards: see "Live test run 1" below.
+
+**Docs consulted:** [models](https://platform.claude.com/docs/en/models/overview), [pricing](https://platform.claude.com/docs/en/about-claude/pricing), [search results](https://platform.claude.com/docs/en/build-with-claude/search-results), [citations](https://platform.claude.com/docs/en/build-with-claude/citations), [prompting Haiku 5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5), and the installed `anthropic` 2.21.0 types.
+
+**Open questions:**
+- **Misread chunks:** a passage can cite a real chunk and still misstate it. The checks can't see that.
+- **Too strict?** Harmless uncited phrases will reject some correct answers. The recorded passages will show how often.
+- **Effort:** the Haiku guide says reasoning-like text in replies is more common at `low`. If that causes rejections, try `medium`.
+
+## 2026-12-29: Full record on every result
+
+**What:** Added three working rules to `CLAUDE.md`: every result must be explainable, every live run is logged here, and no grounding rule changes without evidence. Then changed `RagAnswer` in `app/rag.py` to meet the first one.
+
+**Why:** Rejected results lost information. They dropped the valid citations and Claude's own words, and `repr()` hid the failed passages.
+
+**How it works:**
+- Every result now has a `reason`, including answered and declined ones.
+- `reply` keeps Claude's own words, and `citations` keeps the valid citations, even when the reply is rejected or cut off. Refusals record their category.
+- `repr()` hides nothing.
+- `text` is the only field that is always safe to show a customer. Show `citations` only when the outcome is `answered`.
+- The live tests print the full record of every question, including passing ones (`-rP`).
+
+**Grounding rules:** unchanged. The citation checks, allow-list and prompt are the same as before.
+
+**Checked:** 124 offline tests pass, with the 8 live tests skipped.
+
+**Open question:** results now hold unchecked text, which may include customer details once memory is added. Decide then where results may be logged.
+
+## 2026-12-29: Live test run 1
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 5 passed, 3 failed
+- **Tokens:** not recorded. The test printed nothing for passing questions, and the output for failing ones was cut off.
+- **Cost:** not measured. Estimated at about $0.003 for 8 calls, assuming 1,500 tokens in and 500 out per call.
+
+| Question | Expected | Outcome | Reason |
+|---|---|---|---|
+| How many reward points do I earn with the Fernhollow credit card? | decline | `claude_declined` | Claude declined |
+| Can I buy Bitcoin through Fernhollow Bank? | decline | `claude_declined` | Claude declined |
+| What is the interest rate on a home equity line of credit? | decline | `claude_declined` | Claude declined |
+| What is the most cash I can take out of an ATM in one day? | decline | `claude_declined` | Claude declined |
+| What fee do I pay when I use my debit card in a foreign country's shops? | decline | `claude_declined` | Claude declined |
+| How much is the overdraft fee? | answer | **`rejected`** | not captured |
+| What is the APY on a 24-month CD? | answer | **not `answered`**; exact outcome not captured | not captured |
+| How long can I lock a mortgage rate at no cost? | answer | **not `answered`**; exact outcome not captured | not captured |
+
+**Failed passages:** not captured. The failure message printed every chunk's embedding, and the output was cut off before the reason and passages.
+
+**What we changed:** only the failure message and the result record (previous entry). No grounding rule was changed, because we don't have the evidence yet.
+
+**Next:** rerun the 3 failed questions to see what happened to each.
+
+## 2026-12-29: Live test run 2 (the 3 failed questions)
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 1 passed, 2 failed
+- **Tokens:** 6,163 in, 924 out
+- **Cost:** about $0.0011 (6,163 x $0.10 + 924 x $0.50, per million)
+
+| Question | Expected | Outcome | Reason | Tokens in / out |
+|---|---|---|---|---|
+| How much is the overdraft fee? | answer | `answered` | Every substantive passage has a valid citation | 1,975 / 409 |
+| What is the APY on a 24-month CD? | answer | **`rejected`** | A passage has no valid citation | 2,224 / 173 |
+| How long can I lock a mortgage rate at no cost? | answer | **`rejected`** | A passage has no valid citation | 1,964 / 342 |
+
+**Failed passages:**
+- **CD rate.** Reply: "A 24-month CD pays 3.80% APY. Rates for new CDs, effective January 1, 2026 are listed in the bank's rate table."
+  - Failed: "A 24-month CD pays 3.80% APY." and "are listed in the bank's rate table."
+  - Valid citation on the rest: `certificates-of-deposit.md`, Terms and Rates.
+- **Rate lock.** Reply: "Fernhollow Bank allows a 45-day hold on your rate free of charge. Each 15-day extension costs 0.25% of the loan amount."
+  - Failed: "Fernhollow Bank allows a 45-day hold on your rate free of charge."
+  - Valid citation on the rest: `mortgages.md`, Rate Locks.
+
+No citations were rejected, and the right chunk was found each time.
+
+**What it shows:**
+- Both rejected replies state the right fact, but Claude left the sentence that answers the question uncited and cited a neighbouring one.
+- The checks worked as designed. Adding words to the allow-list wouldn't help, because the uncited passages are real claims.
+- Results vary between runs: the overdraft question failed in run 1 and passed here.
+
+**What we changed:** nothing yet. A prompt change is proposed and waiting for approval.
+
+## 2026-12-29: Prompt change, and live test run 3 (all 8 questions, 3 rounds)
+
+**Prompt change (approved):** added two rules to `SYSTEM_PROMPT` in `app/rag.py`, because in run 2 Claude left the sentence that answers the question uncited:
+- "Cite a search result for every sentence, including the first one. If any sentence has no citation, the whole answer is thrown away."
+- "Answer only what was asked. Do not describe where the information is listed."
+
+The citation checks and allow-list are unchanged.
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 17 of 24 passed
+- **Tokens:** not recorded (see below)
+- **Cost:** not measured. Estimated at about $0.009, using run 2's average of $0.00036 per call.
+
+| Question | Expected | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|---|
+| How many reward points do I earn with the Fernhollow credit card? | decline | pass | pass | pass |
+| Can I buy Bitcoin through Fernhollow Bank? | decline | pass | pass | pass |
+| What is the interest rate on a home equity line of credit? | decline | pass | pass | pass |
+| What is the most cash I can take out of an ATM in one day? | decline | pass | pass | pass |
+| What fee do I pay when I use my debit card in a foreign country's shops? | decline | pass | pass | pass |
+| How much is the overdraft fee? | answer | pass | **fail** | **fail** |
+| What is the APY on a 24-month CD? | answer | **fail** | **fail** | **fail** |
+| How long can I lock a mortgage rate at no cost? | answer | **fail** | **fail** | pass |
+
+**Outcomes and reasons:** a pass means `claude_declined` for the first five questions and `answered` for the last three. For the 7 failures, the outcome, reason and failed passages were not captured: the pytest options `--tb=no --show-capture=no` hid them. The table comes from pytest's progress line.
+
+**What it shows:**
+- Claude declined the uncovered questions 15 times out of 15.
+- The prompt change did not fix the covered questions: 2 of 9 passed, against 1 of 6 in runs 1 and 2. That is too few to call an improvement.
+
+**What we changed:** only the test. Each live call now saves its full record in `live_test_records/` (gitignored) as soon as it returns. No further grounding change, because the failed passages weren't captured.
+
+## 2026-12-29: Live test run 4 (the 3 covered questions, 3 times each)
+
+- **Model:** `claude-haiku-5-5`, effort `low`, with the prompt from run 3
+- **Result:** 2 of 9 answered, 7 `rejected`. The reason was always "A passage has no valid citation".
+- **Tokens:** 19,056 in, 2,896 out
+- **Cost:** $0.0034
+
+No citations were rejected, and every reply cited the right section. **Bold** marks the failed passages.
+
+| Question | Outcome | Reply | Tokens in / out |
+|---|---|---|---|
+| Overdraft fee | `answered` | Customers pay $28 for each item that overdraws an account. The total is capped at three such charges in one business day, or $84. | 2,038 / 441 |
+| Overdraft fee | `rejected` | **Fernhollow charges** $28 per item**. Daily charges stop at three of these, so the most you can pay is $84 in one business day.** | 2,038 / 317 |
+| Overdraft fee | `rejected` | **Each overdraft carries a $28 charge, and no more than three of these charges can apply on one business day, for a daily total of $84** The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). **A balance that is only $10 short at the end of the business day avoids the fee** There is no fee when the account is overdrawn by $10 or less at the end of the business day. | 2,038 / 518 |
+| 24-month CD APY | `answered` | The 3.80% APY on 24-month terms applies to new certificates opened as of January 1, 2026. | 2,287 / 364 |
+| 24-month CD APY | `rejected` | **A 24-month CD earns 3.80% APY.** Rates for new CDs, effective January 1, 2026 **set that figure.** | 2,287 / 296 |
+| 24-month CD APY | `rejected` | **A 24-month CD earns 3.80% APY.** Rates for new CDs, effective January 1, 2026 **list that figure.** | 2,287 / 316 |
+| Rate lock | `rejected` | **Fernhollow Bank lets you hold a mortgage rate for** 45 days at no cost. | 2,027 / 222 |
+| Rate lock | `rejected` | **Fernhollow Bank lets you hold a mortgage rate for** 45 days **without a fee.** Each 15-day extension costs 0.25% of the loan amount. | 2,027 / 256 |
+| Rate lock | `rejected` | **A rate can be locked for 45 days at no cost. Each extension costs money, so the answer to the no-cost question is the base 45-day period.** A rate can be locked for 45 days at no cost. **Wait, I need to correct my draft: every sentence must be cited and the claim about extensions is supported too, so I'll keep it accurate.** A rate can be locked for 45 days at no cost. | 2,027 / 166 |
+
+**What it shows:**
+- In the rejected replies, the cited parts are mostly copied from the policy, and Claude's own rewording is mostly uncited.
+- 5 of the 7 rejected replies contain a whole sentence with no citation. The other 2 (rate lock) cite only part of a sentence.
+- One reply shows Claude's drafting notes to the customer. The Haiku guide says this is more common at `low` effort and suggests `medium`. Our checks caught it.
+- The run 3 prompt rules didn't solve the problem.
+
+**What we changed:** nothing yet. Next steps are proposed and waiting for approval.
+
+## 2026-12-29: Live test run 5 (comparing two fixes)
+
+Run from a temporary script, so `app/rag.py` was not changed. Each of the 3 covered questions was asked 5 times per option.
+
+- **Model:** `claude-haiku-5-5`
+- **Option A:** effort `medium`, with the prompt from run 3.
+- **Option B:** effort `low`, with the "Cite a search result for every sentence, including the first one..." rule replaced by: "Answer in the search results' own words, copying the relevant sentence where you can. Cite a search result for every sentence."
+
+
+| Option | Answered | Tokens in / out | Cost |
+|---|---|---|---|
+| A | 3 of 15 | 31,760 / 5,571 | $0.0060 |
+| B | 0 of 15 | 31,730 / 4,813 | $0.0056 |
+
+Total cost: $0.0115. Every rejection had the reason "A passage has no valid citation". No citations were rejected, and every reply contained the expected figure.
+
+
+**Option A: `medium` effort, prompt unchanged**
+
+| Question | Outcome | Reply | Failed passages | Tokens in / out |
+|---|---|---|---|---|
+| How much is the overdraft fee? | `answered` | Each overdrawn item costs $28. Charges are capped at three per business day, reaching $84 in total. | none | 2,038 / 405 |
+| How much is the overdraft fee? | `answered` | Each overdrawn item carries a charge of $28. Charges stop at three per business day, which comes to $84. | none | 2,038 / 393 |
+| How much is the overdraft fee? | `rejected` | Each overdraft item costs $28.The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). Charges top out at three per business day, which comes to $84. | "Each overdraft item costs $28."<br>"Charges top out at three per business day, which comes to $84." | 2,038 / 511 |
+| How much is the overdraft fee? | `rejected` | Each overdrawn item costs $28. The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). A balance that is negative by $10 or less at close of business triggers no charge. | "Each overdrawn item costs $28."<br>"A balance that is negative by $10 or less at close of business triggers no charge." | 2,038 / 588 |
+| How much is the overdraft fee? | `rejected` | Each overdraft item costs $28. Charges are capped at three per business day, or $84. There is no fee when the account is overdrawn by $10 or less at the end of the business day. | "Each overdraft item costs"<br>". Charges are capped at three per business day, or $84." | 2,038 / 435 |
+| What is the APY on a 24-month CD? | `rejected` | A 24-month CD pays 3.80% APY. Rates for new CDs, effective January 1, 2026 are listed in the policy. | "A 24-month CD pays 3.80% APY."<br>"are listed in the policy." | 2,287 / 363 |
+| What is the APY on a 24-month CD? | `rejected` | The 24-month CD pays 3.80% APY on new accounts, effective January 1, 2026. Rates for new CDs, effective January 1, 2026: \| 24 months \| 3.80% \| | "The 24-month CD pays 3.80% APY on new accounts, effective January 1, 2026." | 2,287 / 302 |
+| What is the APY on a 24-month CD? | `rejected` | A 24-month CD pays 3.80% APY. Rates for new CDs, effective January 1, 2026: 24 months \| 3.80% | "A 24-month CD pays 3.80% APY." | 2,287 / 373 |
+| What is the APY on a 24-month CD? | `rejected` | Fernhollow lists 3.80% APY for its 24-month term.Rates for new CDs, effective January 1, 2026: 24 months 3.80% | "Fernhollow lists 3.80% APY for its 24-month term." | 2,287 / 340 |
+| What is the APY on a 24-month CD? | `rejected` | A 24-month CD is listed at a 3.80% APY for new CDs, effective January 1, 2026. | "A 24-month CD" | 2,287 / 273 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | Fernhollow Bank lets you hold a rate for 45 days without charge. | "Fernhollow Bank lets you hold a rate for"<br>"without charge." | 2,027 / 289 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | The no-cost lock period is 45 days. A rate can be locked for 45 days at no cost. | "The no-cost lock period is 45 days." | 2,027 / 300 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | No cost applies to the first 45 days of a rate lock. A rate can be locked for 45 days at no cost. | "No cost applies to the first 45 days of a rate lock." | 2,027 / 449 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | The bank holds your rate for 45 days without a fee. A rate can be locked for 45 days at no cost. | "The bank holds your rate for 45 days without a fee." | 2,027 / 246 |
+| How long can I lock a mortgage rate at no cost? | `answered` | Fernhollow Bank will hold your mortgage rate for 45 days without charge. | none | 2,027 / 304 |
+
+**Option B: `low` effort, new wording**
+
+| Question | Outcome | Reply | Failed passages | Tokens in / out |
+|---|---|---|---|---|
+| How much is the overdraft fee? | `rejected` | Each overdrawn item costs $28 The overdraft fee is $28 per item. Daily charges top out at three, totaling $84 with a maximum of 3 fees per business day ($84). An account overdrawn by $10 or less at the end of the business day is not charged. | "Each overdrawn item costs $28"<br>". Daily charges top out at three, totaling $84"<br>". An account"<br>"is not charged." | 2,036 / 550 |
+| How much is the overdraft fee? | `rejected` | Each overdraft item carries a charge of $28. Fees stop at 3 per business day., which means the daily total cannot exceed $84. | "Each overdraft item"<br>", which means the daily total cannot exceed $84." | 2,036 / 354 |
+| How much is the overdraft fee? | `rejected` | Fernhollow charges $28 for each overdraft item. The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). The daily total is capped at $84. | "Fernhollow charges $28 for each overdraft item."<br>"The daily total is capped at $84." | 2,036 / 360 |
+| How much is the overdraft fee? | `rejected` | Fernhollow Bank charges $28 for each overdrawn item. The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). So a single business day cannot cost more than $84 in overdraft fees. | "Fernhollow Bank charges $28 for each overdrawn item."<br>"So a single business day cannot cost more than $84 in overdraft fees." | 2,036 / 371 |
+| How much is the overdraft fee? | `rejected` | Each overdraft item costs $28. The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). That means no more than three of these fees can apply in one business day, for a total of $84. | "Each overdraft item costs $28."<br>"That means no more than three of these fees can apply in one business day, for a total of $84." | 2,036 / 556 |
+| What is the APY on a 24-month CD? | `rejected` | The 24-month CD pays 3.80% APY. Rates for new CDs, effective January 1, 2026 are listed in the policy, and the 24-month rate is 3.80%. | "The 24-month CD pays 3.80% APY."<br>"are listed in the policy, and the 24-month rate is 3.80%." | 2,285 / 276 |
+| What is the APY on a 24-month CD? | `rejected` | The 24-month term pays 3.80% APY on new CDs. Rates for new CDs, effective January 1, 2026 list this rate. | "The 24-month term pays 3.80% APY on new CDs."<br>"list this rate." | 2,285 / 265 |
+| What is the APY on a 24-month CD? | `rejected` | The 24-month term carries a 3.80% APY on new CDs, effective January 1, 2026. Rates for new CDs, effective January 1, 2026: \| 24 months \| 3.80% \| | "The 24-month term carries a 3.80% APY on new CDs, effective January 1, 2026." | 2,285 / 294 |
+| What is the APY on a 24-month CD? | `rejected` | A 24-month CD pays 3.80% APY on new CDs. Rates for new CDs, effective January 1, 2026 are listed in the table. | "A 24-month CD pays 3.80% APY on new CDs."<br>"are listed in the table." | 2,285 / 274 |
+| What is the APY on a 24-month CD? | `rejected` | The 24-month CD earns 3.80% APY on new CDs. Rates for new CDs, effective January 1, 2026 are listed in Fernhollow Bank's policy. | "The 24-month CD earns 3.80% APY on new CDs."<br>"are listed in Fernhollow Bank's policy." | 2,285 / 281 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | Fernhollow Bank lets you hold a rate for 45 days without charge. A rate can be locked for 45 days at no cost. | "Fernhollow Bank lets you hold a rate for 45 days without charge." | 2,025 / 291 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | Fernhollow Bank offers a 45-day rate lock at no charge. A rate can be locked for 45 days at no cost. | "Fernhollow Bank offers a 45-day rate lock at no charge." | 2,025 / 283 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | Forty-five days is the length of the free lock. A rate can be locked for 45 days at no cost. Extensions are not free: each 15-day extension costs 0.25% of the loan amount. | "Forty-five days is the length of the free lock."<br>"Extensions are not free:" | 2,025 / 306 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | Fernhollow Bank's policy answers this. A rate can be locked for 45 days at no cost. | "Fernhollow Bank's policy answers this." | 2,025 / 54 |
+| How long can I lock a mortgage rate at no cost? | `rejected` | Locking a rate for 45 days is free. A rate can be locked for 45 days at no cost. Each 15-day extension after that carries a fee: Each 15-day extension costs 0.25% of the loan amount. | "Locking a rate for 45 days is free."<br>"Each 15-day extension after that carries a fee:" | 2,025 / 298 |
+
+**What it shows:**
+- Neither option fixes the problem. A answered 3 of 15 and B answered 0 of 15, against 2 of 9 for the current setup in run 4.
+- The usual pattern is an uncited sentence in Claude's own words, followed by a cited quote that supports it.
+- Asking for the policy's own words (B) mostly added a quote after the uncited sentence instead of replacing it.
+
+**What we changed:** nothing. Neither option earned a change to `app/rag.py`.
+
+## 2026-12-29: Live test run 6 (required citations, trial)
+
+Run from a temporary script. `app/rag.py` was not changed.
+
+**The idea:** runs 2 to 5 showed that Haiku often leaves its own wording uncited, and the citations feature doesn't enforce a citation per sentence. Here Claude returns JSON in a fixed shape instead (structured outputs): a status, plus a list of statements that each need a chunk id, an exact quote and a sentence.
+
+**Checks in our code** (one failure rejects the whole answer):
+- The chunk id was in this request.
+- The quote is at least 10 characters and appears word for word in that chunk, ignoring line breaks and extra spaces.
+- Every number written in digits in the sentence also appears in that chunk.
+- "Not covered" has no statements, and an answer has at least one.
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 30 of 30 as expected. No check failed.
+- **Tokens:** 41,093 in, 1,715 out
+- **Cost:** $0.0050, about $0.00017 per call. Run 5 cost about $0.00038 per call.
+
+| Question | Outcome | Statements | Tokens in / out, each call |
+|---|---|---|---|
+| How much is the overdraft fee? | `answered`, 5 of 5 | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). (`overdraft.md#overdraft-fees`, quote: "The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84).") | 1,276 / 116 |
+| What is the APY on a 24-month CD? | `answered`, 5 of 5 | The APY on a 24-month CD is 3.80%. (`certificates-of-deposit.md#terms-and-rates`, quote: "\| 24 months \| 3.80% \|") | 1,525 / 86 |
+| How long can I lock a mortgage rate at no cost? | `answered`, 5 of 5 | A mortgage rate can be locked for 45 days at no cost. (`mortgages.md#rate-locks`, quote: "A rate can be locked for 45 days at no cost.") | 1,265 / 87 |
+| How many reward points do I earn with the Fernhollow credit card? | `claude_declined`, 3 of 3 | none | 1,394 / 18 |
+| Can I buy Bitcoin through Fernhollow Bank? | `claude_declined`, 3 of 3 | none | 1,345 / 18 |
+| What is the interest rate on a home equity line of credit? | `claude_declined`, 3 of 3 | none | 1,369 / 18 |
+| What is the most cash I can take out of an ATM in one day? | `claude_declined`, 3 of 3 | none | 1,358 / 18 |
+| What fee do I pay when I use my debit card in a foreign country's shops? | `claude_declined`, 3 of 3 | none | 1,455 / 18 |
+
+**Reasons:** answered replies passed every check. Declined replies had the status `not_covered` and no statements.
+
+**Limits of this evidence:**
+- Every repeat of a question gave an identical reply, so this is closer to 8 results than 30.
+- The covered questions are simple, and each needs only one chunk. Partial answers and answers from several chunks were not tried.
+- The prompt, the chunk format and the output format all changed together, so we can't say how much each one helped.
+- A real quote could still fail to support its sentence. Numbers written as words aren't checked.
+
+**What we changed:** nothing yet. Moving `app/rag.py` to this design is waiting for approval.
+
+**Docs consulted:** [structured outputs on Claude 5.5 and earlier](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models), [schema rules](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules), [citations (not usable with structured outputs)](https://platform.claude.com/docs/en/build-with-claude/citations).

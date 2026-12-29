@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Full records of live Claude test runs (summarised in docs/build-log.md)
+live_test_records/

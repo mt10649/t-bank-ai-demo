@@ -58,6 +58,9 @@ Bucket `tbank`:
 - **Explain before moving on.** After each step, explain in plain language what you built and how it works, then add a dated entry to `docs/build-log.md` that covers what was built, why, how it works, docs consulted, and open questions.
 - **Commit at the end of each session** with clear, descriptive messages. Never commit `.env`.
 - Write or update pytest tests alongside the code they cover.
+- Everything the app does must be explainable. Every answer result records its outcome, reason, citations, rejected citations, failed passages, chunks used and token counts, and nothing is hidden or silently dropped.
+- Document every live test run in `docs/build-log.md`: date, model, each question, its outcome and reason, tokens and approximate cost. For any failure, include the failed passage and what we changed in response (or why we changed nothing).
+- Never change a grounding rule (citations, allow-list, prompt wording) without showing the user the evidence first and logging the change and why.
 
 ## Commands
 
@@ -70,6 +73,7 @@ CB_BUCKET=tbank_test python docker/setup_couchbase.py   # same for the test buck
 CB_BUCKET=tbank_test python docker/create_indexes.py
 python -m app.ingest              # load policies, FAQ and customers; clears the answer cache (safe to re-run)
 pytest                      # run tests; Couchbase cases need CB_TEST_BUCKET, else they skip
+RUN_LIVE_CLAUDE_TESTS=1 pytest tests/test_rag_live.py -rP   # real Claude calls: spends API credits
 streamlit run <app entry>   # entry point not created yet; update this line when it exists
 ```
 
