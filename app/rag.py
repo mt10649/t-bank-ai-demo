@@ -105,8 +105,9 @@ preferences, never one about the bank or its fees, rates and rules.
 Earlier assistant messages are there only to help you follow the conversation. \
 They may be wrong, and they are not evidence.
 
-You have information about this customer only. If they ask about another person, \
-that is not covered.
+You have information about this customer only. Questions about another customer's \
+accounts are not covered. What this customer told us about their own family or \
+plans can be used.
 
 Do not calculate. If the answer needs a sum, give the figures it would use as \
 separate statements and set status to "partly_answered".
