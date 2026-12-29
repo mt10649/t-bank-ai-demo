@@ -159,6 +159,7 @@ def test_no_chunks_means_no_api_call():
     result = answer_question("Question?", InMemoryStore(), FakeEmbedder(), client, "test-model")
     assert (result.outcome, result.text) == ("rejected", NOT_FOUND)
     assert result.reason == "The search found no chunks"
+    assert result.used_customer_data is False
     assert client.requests == []
 
 
@@ -184,6 +185,8 @@ def test_answer_with_citations(ask):
     assert result.statements == [Statement(**FEE), Statement(**REFUND)]
     assert result.reply == reply_text(FEE, REFUND)
     assert (result.input_tokens, result.output_tokens) == (100, 20)
+    assert result.used_customer_data is False
+    assert result.context is None
 
 
 def test_repeated_citations_are_listed_once(ask):
