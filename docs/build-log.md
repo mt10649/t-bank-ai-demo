@@ -7,7 +7,6 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 Agreed for later, not designed or built yet.
 
 - **Hybrid retrieval for chunks** (logged 2026-12-29): combine vector search, keyword search and metadata filters. It may need a change to `search_chunks` in the `Store` interface, so ask before starting. Design it for both Couchbase and Postgres, with nothing backend-specific in the interface.
-- **Table rows as sentences** (logged 2026-12-29): when loading policies, rewrite each table row as a full sentence, such as "An outgoing domestic wire costs $25 online and $30 at a branch." A quoted row has no column headings, so the checks in `app/rag.py` can't tell if Claude took a number from the wrong column. This changes the chunk text, so re-run the live tests afterwards.
 
 ## 2026-12-16: Project guidance (CLAUDE.md)
 
@@ -515,7 +514,7 @@ One failure still rejects the whole answer. The old prompt was replaced, includi
 **Checked:** 104 offline tests pass, with the 12 live tests skipped. One test sends the request through the real SDK with a fake network.
 
 **Open questions:**
-- **Tables:** the quote for the wire fee is the row `| Outgoing domestic | $25 | $30 |`, without its column headings. If Claude gave the branch price as the online price, every check would pass.
+- **Tables:** the quote for the wire fee is the row `| Outgoing domestic | $25 | $30 |`, without its column headings. If Claude gave the branch price as the online price, every check would pass. **Resolved** in "Table rows as sentences" below, except where noted there.
 - **Wrong use of a real quote:** the checks can't tell whether a quote supports its sentence. Numbers written as words aren't checked.
 
 ## 2026-12-29: Live test run 7 (new design, 12 questions, 2 rounds)
@@ -580,3 +579,73 @@ The first design (API citations plus the allow-list) was overwritten before it w
 | What is the starting rate on a 30-year fixed mortgage, and how many days does loan approval take? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The starting interest rate on a 30-year fixed mortgage is 6.40%. The policies I have don't cover the rest of your question. | `mortgages.md#loan-types-and-rates` | 1,261 / 98 |
 
 **What we changed:** no code, because there were no failures. Added a working rule to `CLAUDE.md`: commit a working file before replacing it, and stop if a backup step fails.
+
+## 2026-12-29: Live test run 9 (table questions, before the change)
+
+**Why:** to see whether Claude really mixes up table columns, before changing anything. Two new questions, three times each.
+
+- **Version:** the code of `b53b81c`
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 6 of 6 passed. No failed passages.
+- **Tokens:** 8,082 in, 519 out
+- **Cost:** $0.0011
+
+| Question | Outcome | Reason | Answer | Quotes | Tokens in / out, each call |
+|---|---|---|---|---|---|
+| How much does it cost to send a domestic wire at a branch? | `answered` x3 | Every statement passed our checks | Sending a domestic wire at a branch costs $30. | `wire-transfers.md#wire-fees`: "\| Outgoing domestic \| $25 \| $30 \|" | 1,267 / 87 |
+| What does a cashier's check cost with Basic Checking? | `answered` x3 | Every statement passed our checks | A cashier's check costs $8 with Basic Checking. | `checking-accounts.md#other-service-fees`: "\| Cashier's check \| $8 \| Free \|" | 1,427 / 86 |
+
+**What it shows:** Claude read the right column every time. The change below is a precaution, not a fix for a mistake we have seen.
+
+## 2026-12-29: Table rows as sentences (grounding change)
+
+**What:** `app/ingest.py` now writes each table value as its own sentence, and `app/rag.py` checks an answer's numbers against its quote. Approved before the change.
+
+**Why:** a quoted row such as `| Outgoing domestic | $25 | $30 |` has no column headings, so a price from the wrong column would have passed every check.
+
+**How it works:**
+- `TABLE_SENTENCES` holds the wording for each kind of table, looked up by its column headings. The values come from the policy file. Example: "Outgoing domestic wire, sent at a branch: $30."
+- One sentence per value, so one quote doesn't hold two competing prices.
+- A table with unknown headings, a missing or empty cell, or no separator line stops the load before anything is written.
+- The tables stay in the policy files only. The database, the search and Claude get the sentences.
+- 9 of the 58 chunks changed. All ids are the same, and none was split.
+
+**Grounding rule changed:** every number written in digits must now be in the sentence's quote. Before, it could be anywhere in the cited chunk. **Evidence:** all 36 statements in the saved live records at that point would have passed the stricter rule. The prompt was not changed.
+
+**Checked:**
+- 118 offline tests pass, with the 14 live tests skipped. The expected sentences for all 9 real tables were written out by hand in the tests.
+- With the new check removed and two columns swapped on purpose, 5 tests failed, as they should.
+- `python -m app.ingest` reloaded `tbank`. All 58 stored chunks match the expected text, and none contains a table row.
+
+**Open questions:**
+- Claude could still quote the branch sentence and write "online". The record would show it, but the checks wouldn't catch it.
+- The number check doesn't cover words, such as "free" for a service that isn't.
+- The prompt still says "For a table, copy the whole row", which no longer applies. It does no harm, and changing the prompt needs approval.
+
+## 2026-12-29: Live test run 10 (after the change, 14 questions, 2 rounds)
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 28 of 28 passed. No failed passages and no rejected citations.
+- **Tokens:** 38,582 in, 2,297 out
+- **Cost:** $0.0050
+
+| Question | Outcome | Reason | Answer | Quotes | Tokens in / out, each call |
+|---|---|---|---|---|---|
+| How many reward points do I earn with the Fernhollow credit card? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,394 / 18 |
+| Can I buy Bitcoin through Fernhollow Bank? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,345 / 18 |
+| What is the interest rate on a home equity line of credit? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,393 / 18 |
+| What is the most cash I can take out of an ATM in one day? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,358 / 18 |
+| What fee do I pay when I use my debit card in a foreign country's shops? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,502 / 18 |
+| How much is the overdraft fee? | `answered` x2 | Every statement passed our checks | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). | `overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84)." | 1,362 / 116 |
+| What is the APY on a 24-month CD? | `answered` x2 | Every statement passed our checks | A new CD with a 24-month term pays 3.80% APY. | `certificates-of-deposit.md#terms-and-rates`: "A new CD with a term of 24 months pays 3.80% APY." | 1,598 / 99 |
+| How long can I lock a mortgage rate at no cost? | `answered` x2 | Every statement passed our checks | A mortgage rate can be locked for 45 days at no cost. | `mortgages.md#rate-locks`: "A rate can be locked for 45 days at no cost." | 1,289 / 87 |
+| What does an online domestic wire cost, and how much is the overdraft fee? | `answered` x2 | Every statement passed our checks | An outgoing online domestic wire costs $25. The overdraft fee is $28 per item, with a maximum of 3 fees per business day. | `wire-transfers.md#wire-fees`: "Outgoing domestic wire, sent online: $25."<br>`overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84)." | 1,305 / 181 |
+| How much do I need to open a CD, and how much to open High-Yield Savings? | `answered` x2 | Every statement passed our checks | You need $500 to open a CD, for every term. You need $1,000 to open a High-Yield Savings account.<br>or: You need $500 to open a CD, for any term. You need $1,000 to open a High-Yield Savings account. | `certificates-of-deposit.md#minimum-deposit`: "The minimum opening deposit is $500 for every term."<br>`savings-accounts.md#minimum-opening-deposit`: "High-Yield Savings requires $1,000 to open." | 1,254 / 166 |
+| How much is the overdraft fee, and can I pay it with a credit card? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). The policies I have don't cover the rest of your question. | `overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84)." | 1,413 / 119 |
+| What is the starting rate on a 30-year fixed mortgage, and how many days does loan approval take? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The starting interest rate on a 30-year fixed mortgage is 6.40%. The policies I have don't cover the rest of your question. | `mortgages.md#loan-types-and-rates`: "Mortgage loan, 30-year fixed: the starting interest rate is 6.40%." | 1,287 / 113 |
+| How much does it cost to send a domestic wire at a branch? | `answered` x2 | Every statement passed our checks | Sending a domestic wire at a branch costs $30. | `wire-transfers.md#wire-fees`: "Outgoing domestic wire, sent at a branch: $30." | 1,286 / 90 |
+| What does a cashier's check cost with Basic Checking? | `answered` x2 | Every statement passed our checks | A cashier's check costs $8 with Basic Checking.<br>or: A cashier's check with Basic Checking costs $8. | `checking-accounts.md#other-service-fees`: "Cashier's check with Basic Checking: $8." | 1,505 / 88 and 1,505 / 87 |
+
+**What it shows:** nothing got worse, and every quote from a former table now names its row and column.
+
+**What we changed:** nothing. There were no failures.
