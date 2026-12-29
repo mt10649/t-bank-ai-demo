@@ -7,6 +7,7 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 Agreed for later, not designed or built yet.
 
 - **Hybrid retrieval for chunks** (logged 2026-12-29): combine vector search, keyword search and metadata filters. It may need a change to `search_chunks` in the `Store` interface, so ask before starting. Design it for both Couchbase and Postgres, with nothing backend-specific in the interface.
+- **Table rows as sentences** (logged 2026-12-29): when loading policies, rewrite each table row as a full sentence, such as "An outgoing domestic wire costs $25 online and $30 at a branch." A quoted row has no column headings, so the checks in `app/rag.py` can't tell if Claude took a number from the wrong column. This changes the chunk text, so re-run the live tests afterwards.
 
 ## 2026-12-16: Project guidance (CLAUDE.md)
 
@@ -486,3 +487,69 @@ Run from a temporary script. `app/rag.py` was not changed.
 **What we changed:** nothing yet. Moving `app/rag.py` to this design is waiting for approval.
 
 **Docs consulted:** [structured outputs on Claude 5.5 and earlier](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models), [schema rules](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules), [citations (not usable with structured outputs)](https://platform.claude.com/docs/en/build-with-claude/citations).
+
+## 2026-12-29: RAG answers with required citations (grounding change)
+
+**What:** Moved `app/rag.py` to the design tried in run 6, and rewrote `tests/test_rag.py` to match. This replaces the citation method described in "RAG answers with checked citations" above. Approved before the change.
+
+**Why:** With the old design, Claude's correct answers were mostly rejected because it left its own sentences uncited: 2 of 9 accepted in run 4, and 3 of 15 and 0 of 15 for the two fixes in run 5. With required citations, 15 of 15 were accepted in run 6.
+
+**How it works:**
+- Claude must reply in a fixed JSON shape (structured outputs): a status and a list of statements. Each statement has a chunk id, an exact quote and one sentence for the customer.
+- The customer sees only the sentences, joined together. For a partial answer, our code adds "The policies I have don't cover the rest of your question."
+
+**Grounding rules, old and new:**
+
+| Old | New |
+|---|---|
+| Citation id and position match this request | Chunk id was in this request |
+| Every substantive passage has a citation from the API | Every sentence has a quote of at least 10 characters that is word for word in its chunk |
+| Allow-list of harmless uncited words | Removed: nothing can be uncited |
+| No check on numbers | Every number written in digits is in the cited chunk |
+| Exact "couldn't find that" sentence means Claude declined | Status `not_covered` with no statements means Claude declined |
+
+One failure still rejects the whole answer. The old prompt was replaced, including the two rules added for run 3.
+
+**The record:** results also hold every statement with its quote, and each failed passage now says what was wrong with it. `reply` is Claude's JSON exactly as it arrived.
+
+**Checked:** 104 offline tests pass, with the 12 live tests skipped. One test sends the request through the real SDK with a fake network.
+
+**Open questions:**
+- **Tables:** the quote for the wire fee is the row `| Outgoing domestic | $25 | $30 |`, without its column headings. If Claude gave the branch price as the online price, every check would pass.
+- **Wrong use of a real quote:** the checks can't tell whether a quote supports its sentence. Numbers written as words aren't checked.
+
+## 2026-12-29: Live test run 7 (new design, 12 questions, 2 rounds)
+
+Added four harder questions: two that need two policies and two that are only partly covered.
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 24 of 24 passed. No failed passages and no rejected citations.
+- **Tokens:** 32,332 in, 1,859 out
+- **Cost:** $0.0042
+
+| Question | Outcome | Reason | Answer | Chunks cited | Tokens in / out, each call |
+|---|---|---|---|---|---|
+| How many reward points do I earn with the Fernhollow credit card? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,394 / 18 |
+| Can I buy Bitcoin through Fernhollow Bank? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,345 / 18 |
+| What is the interest rate on a home equity line of credit? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,369 / 18 |
+| What is the most cash I can take out of an ATM in one day? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,358 / 18 |
+| What fee do I pay when I use my debit card in a foreign country's shops? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,455 / 18 |
+| How much is the overdraft fee? | `answered` x2 | Every statement passed our checks | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). | `overdraft.md#overdraft-fees` | 1,276 / 116 |
+| What is the APY on a 24-month CD? | `answered` x2 | Every statement passed our checks | The APY on a 24-month CD is 3.80%. | `certificates-of-deposit.md#terms-and-rates` | 1,525 / 86 |
+| How long can I lock a mortgage rate at no cost? | `answered` x2 | Every statement passed our checks | A mortgage rate can be locked for 45 days at no cost. | `mortgages.md#rate-locks` | 1,265 / 87 |
+| What does an online domestic wire cost, and how much is the overdraft fee? | `answered` x2 | Every statement passed our checks | An online outgoing domestic wire costs $25. The overdraft fee is $28 per item. | `wire-transfers.md#wire-fees`, `overdraft.md#overdraft-fees` | 1,373 / 166 |
+| How much do I need to open a CD, and how much to open High-Yield Savings? | `answered` x2 | Every statement passed our checks | A CD requires a minimum opening deposit of $500 for every term. High-Yield Savings requires $1,000 to open.<br>or: You need $500 to open a CD, for every term. High-Yield Savings requires $1,000 to open. | `certificates-of-deposit.md#minimum-deposit`, `savings-accounts.md#minimum-opening-deposit` | 1,218 / 171 and 1,218 / 164 |
+| How much is the overdraft fee, and can I pay it with a credit card? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). The policies I have don't cover the rest of your question. | `overdraft.md#overdraft-fees` | 1,327 / 119 |
+| What is the starting rate on a 30-year fixed mortgage, and how many days does loan approval take? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The starting interest rate on a 30-year fixed mortgage is 6.40%. The policies I have don't cover the rest of your question. | `mortgages.md#loan-types-and-rates` | 1,261 / 98 |
+
+**What it shows:** the design works on these questions, including answers from two policies and partial answers. It is still only 12 questions, and most repeats were identical.
+
+**What we changed:** nothing. There were no failures.
+
+## 2026-12-29: Keeping RAG v1 in git
+
+The first design (API citations plus the allow-list) was overwritten before it was committed. Its three files (`app/rag.py`, `tests/test_rag.py`, `tests/test_rag_live.py`) were recovered from the Claude Code session transcript, which held their full text from just before the rewrite. The recovered version passes its 57 offline RAG tests, the same number as before. It is committed as "RAG v1: API citations + allow-list", with this log as it stood after live test run 6. It includes the two prompt rules added for run 3.
+
+**Test count:** the suite went from 124 to 104 tests because `tests/test_rag.py` went from 57 to 37. No other test file changed. 23 of the old tests covered the allow-list, which no longer exists.
+
+**Lesson:** commit a working version before replacing its design.

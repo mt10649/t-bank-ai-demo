@@ -23,7 +23,7 @@ from anthropic import Anthropic
 from dotenv import dotenv_values
 
 from app.ingest import ingest
-from app.rag import answer_question, read_model
+from app.rag import PARTLY_COVERED, answer_question, read_model
 from app.store.base import Citation
 from app.store.in_memory_store import InMemoryStore
 
@@ -97,26 +97,68 @@ def test_claude_declines_what_the_policies_do_not_cover(ask, question):
     assert result.outcome == "claude_declined", explain(result)
 
 
-@pytest.mark.parametrize(("question", "facts", "sections"), [
-    (
-        "How much is the overdraft fee?",
-        ["$28"],
-        [Citation("overdraft.md", "Overdraft Fees"),
-         Citation("faq.md", "What does an overdraft cost?")],
-    ),
+OVERDRAFT = [
+    Citation("overdraft.md", "Overdraft Fees"),
+    Citation("faq.md", "What does an overdraft cost?"),
+]
+
+
+def check_answer(result, facts, evidence):
+    """Every fact is in the answer, and each list in `evidence` has a section
+    that the answer cites."""
+    assert result.outcome == "answered", explain(result)
+    assert all(fact in result.text for fact in facts), explain(result)
+    for sections in evidence:
+        assert any(section in result.citations for section in sections), explain(result)
+
+
+# The last two need more than one policy.
+@pytest.mark.parametrize(("question", "facts", "evidence"), [
+    ("How much is the overdraft fee?", ["$28"], [OVERDRAFT]),
     (
         "What is the APY on a 24-month CD?",
         ["3.80%"],
-        [Citation("certificates-of-deposit.md", "Terms and Rates")],
+        [[Citation("certificates-of-deposit.md", "Terms and Rates")]],
     ),
     (
         "How long can I lock a mortgage rate at no cost?",
         ["45"],
-        [Citation("mortgages.md", "Rate Locks")],
+        [[Citation("mortgages.md", "Rate Locks")]],
+    ),
+    (
+        "What does an online domestic wire cost, and how much is the overdraft fee?",
+        ["$25", "$28"],
+        [OVERDRAFT, [
+            Citation("wire-transfers.md", "Wire Fees"),
+            Citation("faq.md", "How much does it cost to send a wire?"),
+        ]],
+    ),
+    (
+        "How much do I need to open a CD, and how much to open High-Yield Savings?",
+        ["$500", "$1,000"],
+        [[Citation("savings-accounts.md", "Minimum Opening Deposit")], [
+            Citation("certificates-of-deposit.md", "Minimum Deposit"),
+            Citation("faq.md", "How much do I need to open a CD?"),
+        ]],
     ),
 ])
-def test_claude_answers_what_the_policies_cover(ask, question, facts, sections):
+def test_claude_answers_what_the_policies_cover(ask, question, facts, evidence):
     result = ask(question)
-    assert result.outcome == "answered", explain(result)
-    assert all(fact in result.text for fact in facts), explain(result)
-    assert any(section in result.citations for section in sections), explain(result)
+    check_answer(result, facts, evidence)
+    assert PARTLY_COVERED not in result.text, explain(result)
+
+
+# The second half of each question isn't covered in data/.
+@pytest.mark.parametrize(("question", "facts", "evidence"), [
+    ("How much is the overdraft fee, and can I pay it with a credit card?", ["$28"], [OVERDRAFT]),
+    (
+        "What is the starting rate on a 30-year fixed mortgage, "
+        "and how many days does loan approval take?",
+        ["6.40%"],
+        [[Citation("mortgages.md", "Loan Types and Rates")]],
+    ),
+])
+def test_claude_says_when_only_part_is_covered(ask, question, facts, evidence):
+    result = ask(question)
+    check_answer(result, facts, evidence)
+    assert result.text.endswith(PARTLY_COVERED), explain(result)
