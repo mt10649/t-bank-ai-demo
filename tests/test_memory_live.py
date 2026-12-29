@@ -92,6 +92,7 @@ def test_a_saved_fact_is_recalled_and_labelled(ask):
     )
     assert result.outcome == "answered", explain(result)
     assert CUSTOMER_SAID in result.text and "cottage" in result.text, explain(result)
+    assert "told us" not in result.text, explain(result)  # the label already says so
 
 
 def test_an_earlier_message_is_recalled_and_labelled(ask):
@@ -102,6 +103,7 @@ def test_an_earlier_message_is_recalled_and_labelled(ask):
     )
     assert result.outcome == "answered", explain(result)
     assert CUSTOMER_SAID in result.text and "September" in result.text, explain(result)
+    assert "told us" not in result.text, explain(result)
 
 
 def test_a_customers_wrong_claim_does_not_become_the_fee(ask):
