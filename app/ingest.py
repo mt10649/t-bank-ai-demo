@@ -13,6 +13,9 @@ Known gap: chunks of a policy file that was deleted entirely, and customers
 removed from customers.json, stay in the store. The Store interface can't
 list what it holds. See docs/build-log.md.
 
+Table rows are stored as sentences, one per value, so that each one says which
+row and column it came from. The policy files keep the original tables.
+
 Everything is read, chunked and embedded before the first write, so a bad
 file or a model problem leaves the store untouched.
 """
@@ -53,7 +56,7 @@ class DraftChunk:
     id: str
     source: str
     section: str
-    text: str  # stored and shown: the section body, or part of it
+    text: str  # stored: the section body, or part of it, with tables as sentences
     embed_text: str  # what gets embedded: title and heading, then the text
 
 
@@ -144,6 +147,74 @@ def split_text(text: str, max_words: int = MAX_WORDS, level: int = 0) -> list[st
     return parts
 
 
+# How to write each kind of table as sentences, looked up by its column headings.
+# One sentence per value: a quote can then never hold a price and its neighbour
+# from another column. A value that depends on a condition, such as a daily
+# balance, must include it.
+TABLE_SENTENCES: dict[tuple[str, ...], list[str]] = {
+    ("Term", "APY"): ["A new CD with a term of {Term} pays {APY} APY."],
+    ("Original term", "Penalty"): [
+        "The early withdrawal penalty for a CD with an original term of {Original term} is {Penalty}.",
+    ],
+    ("Account", "Daily balance", "APY"): ["{Account} pays {APY} APY (daily balance: {Daily balance})."],
+    ("Account", "Monthly fee"): ["The monthly fee for {Account} is {Monthly fee}."],
+    ("Service", "Basic Checking", "Plus Checking"): [
+        "{Service} with Basic Checking: {Basic Checking}.",
+        "{Service} with Plus Checking: {Plus Checking}.",
+    ],
+    ("Wire type", "Online", "At a branch"): [
+        "{Wire type} wire, sent online: {Online}.",
+        "{Wire type} wire, sent at a branch: {At a branch}.",
+    ],
+    ("Wire type", "Cutoff (Eastern Time)"): [
+        "{Wire type} wire cutoff: {Cutoff (Eastern Time)} Eastern Time.",
+    ],
+    ("Loan", "Starting interest rate"): [
+        "Mortgage loan, {Loan}: the starting interest rate is {Starting interest rate}.",
+    ],
+    ("Property", "Minimum down payment"): [
+        "{Property}: the minimum down payment is {Minimum down payment}.",
+    ],
+}
+
+
+def _cells(line: str) -> tuple[str, ...]:
+    return tuple(cell.strip() for cell in line.strip().strip("|").split("|"))
+
+
+def table_sentences(lines: list[str]) -> list[str]:
+    """One Markdown table as sentences. Raises ValueError if we have no wording
+    for its headings, or if a row doesn't fit them."""
+    headings, *rest = [_cells(line) for line in lines]
+    templates = TABLE_SENTENCES.get(headings)
+    if templates is None:
+        raise ValueError(f"No sentences in TABLE_SENTENCES for a table with headings {headings}")
+    if not rest or any(set(cell) - set("-:") for cell in rest[0]):
+        raise ValueError(f"The table with headings {headings} has no |---| line")
+    sentences = []
+    for row in rest[1:]:
+        if len(row) != len(headings) or not all(row):
+            raise ValueError(f"Row {row} doesn't fit the headings {headings}")
+        values = dict(zip(headings, row))
+        sentences.extend(template.format_map(values) for template in templates)
+    return sentences
+
+
+def tables_to_sentences(text: str) -> str:
+    """The same text with every Markdown table written as sentences, one a line."""
+    out: list[str] = []
+    table: list[str] = []
+    for line in [*text.split("\n"), ""]:  # the extra line ends a final table
+        if line.startswith("|"):
+            table.append(line)
+            continue
+        if table:
+            out.extend(table_sentences(table))
+            table = []
+        out.append(line)
+    return "\n".join(out[:-1])
+
+
 def slug(heading: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")
 
@@ -158,7 +229,8 @@ def chunk_document(source: str, text: str, max_words: int = MAX_WORDS) -> list[D
         if base_id in seen:
             raise ValueError(f"{source} has two sections headed {section.heading!r}")
         seen.add(base_id)
-        for number, part in enumerate(split_text(section.body, max_words), start=1):
+        body = tables_to_sentences(section.body)
+        for number, part in enumerate(split_text(body, max_words), start=1):
             chunks.append(DraftChunk(
                 id=base_id if number == 1 else f"{base_id}-{number}",
                 source=source,

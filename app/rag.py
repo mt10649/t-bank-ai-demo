@@ -11,7 +11,7 @@ chunk. Our code checks every statement, and one failure rejects the whole
 answer. The customer then gets NOT_FOUND, and the result records why.
 
 These checks prove that the quote is real and that numbers written in digits
-come from the cited chunk. They can't prove that the quote supports the
+come from the quote. They can't prove that the quote supports the
 sentence, and they don't check numbers written as words.
 
 This module takes no customer data, so its answers are general policy answers.
@@ -188,9 +188,13 @@ def quote_is_real(quote: str, chunk: Chunk) -> bool:
     return len(quote) >= MIN_QUOTE_CHARACTERS and quote in normalize(chunk.text)
 
 
-def unsupported_numbers(sentence: str, chunk: Chunk) -> list[str]:
-    """Numbers in the sentence that the chunk doesn't contain."""
-    return sorted(set(NUMBER.findall(sentence)) - set(NUMBER.findall(chunk.text)))
+def unsupported_numbers(sentence: str, quote: str) -> list[str]:
+    """Numbers in the sentence that its quote doesn't contain.
+
+    The quote, not the whole chunk: a chunk often holds similar numbers, such
+    as the online and branch prices of the same wire.
+    """
+    return sorted(set(NUMBER.findall(sentence)) - set(NUMBER.findall(quote)))
 
 
 def check_reply(message: Message, matches: list[Match[Chunk]]) -> RagAnswer:
@@ -234,16 +238,15 @@ def check_reply(message: Message, matches: list[Match[Chunk]]) -> RagAnswer:
     for statement in statements:
         problems = []
         chunk = chunks.get(statement.chunk_id)
-        if chunk is None:
-            problems.append("The cited chunk wasn't in this request")
-        else:
-            if not quote_is_real(statement.quote, chunk):
-                problems.append("The quote isn't in the cited chunk")
-            if numbers := unsupported_numbers(statement.sentence, chunk):
-                problems.append(f"Numbers not in the cited chunk: {', '.join(numbers)}")
         if chunk is None or not quote_is_real(statement.quote, chunk):
+            problems.append(
+                "The cited chunk wasn't in this request" if chunk is None
+                else "The quote isn't in the cited chunk"
+            )
             rejected_citations.append(RejectedCitation(statement.chunk_id, statement.quote))
         else:
+            if numbers := unsupported_numbers(statement.sentence, statement.quote):
+                problems.append(f"Numbers not in the quote: {', '.join(numbers)}")
             # File and section come from our chunk, not from the reply.
             citation = Citation(chunk.source, chunk.section)
             if citation not in citations:

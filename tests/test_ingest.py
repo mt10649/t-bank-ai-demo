@@ -13,11 +13,14 @@ import pytest
 from app.ingest import (
     DATA_DIR,
     MAX_WORDS,
+    TABLE_SENTENCES,
     chunk_document,
     ingest,
     parse_sections,
     read_documents,
+    slug,
     split_text,
+    tables_to_sentences,
     word_count,
 )
 from app.store.base import EMBEDDING_DIMENSIONS, CachedAnswer, Citation
@@ -98,6 +101,129 @@ def test_embedded_text_starts_with_title_and_heading_but_stored_text_does_not():
 def test_two_sections_with_the_same_heading_are_rejected():
     with pytest.raises(ValueError):
         chunk_document("x.md", "# X\n\n## Fees\n\na\n\n## Fees\n\nb")
+
+
+# --- Tables ---
+
+WIRES = "| Wire type | Online | At a branch |\n|---|---|---|\n| Outgoing domestic | $25 | $30 |"
+
+
+def test_table_becomes_one_sentence_per_value():
+    assert tables_to_sentences(f"Before.\n\n{WIRES}\n\nAfter.") == (
+        "Before.\n\n"
+        "Outgoing domestic wire, sent online: $25.\n"
+        "Outgoing domestic wire, sent at a branch: $30.\n\n"
+        "After."
+    )
+
+
+@pytest.mark.parametrize("text", ["No table here.", "", "One.\n\nTwo.\n- a list"])
+def test_text_without_tables_is_unchanged(text):
+    assert tables_to_sentences(text) == text
+
+
+@pytest.mark.parametrize("table", [
+    "| Fruit | Price |\n|---|---|\n| Apple | $1 |",  # headings we have no wording for
+    WIRES.replace("At a branch", "In person"),  # one heading renamed
+    WIRES.replace(" | $30 |", " |"),  # a missing cell
+    WIRES.replace("$30", ""),  # an empty cell
+    WIRES.replace("|---|---|---|\n", ""),  # no separator line
+])
+def test_a_table_we_cannot_word_safely_is_an_error(table):
+    with pytest.raises(ValueError):
+        chunk_document("x.md", f"# X\n\n## Fees\n\n{table}")
+
+
+# Every table in data/, written out by hand from the policy files.
+REAL_TABLES = {
+    "certificates-of-deposit.md#terms-and-rates": [
+        "A new CD with a term of 6 months pays 3.90% APY.",
+        "A new CD with a term of 12 months pays 4.10% APY.",
+        "A new CD with a term of 24 months pays 3.80% APY.",
+        "A new CD with a term of 36 months pays 3.70% APY.",
+        "A new CD with a term of 60 months pays 3.60% APY.",
+    ],
+    "certificates-of-deposit.md#early-withdrawal-penalties": [
+        "The early withdrawal penalty for a CD with an original term of 6 months is 90 days of interest.",
+        "The early withdrawal penalty for a CD with an original term of 12 or 24 months is 180 days of interest.",
+        "The early withdrawal penalty for a CD with an original term of 36 or 60 months is 365 days of interest.",
+    ],
+    "savings-accounts.md#interest-rates": [
+        "Everyday Savings pays 0.50% APY (daily balance: Any).",
+        "High-Yield Savings pays 3.60% APY (daily balance: $1,000 or more).",
+        "High-Yield Savings pays 0.50% APY (daily balance: Below $1,000).",
+    ],
+    "checking-accounts.md#monthly-maintenance-fees": [
+        "The monthly fee for Basic Checking is $6.",
+        "The monthly fee for Plus Checking is $15.",
+    ],
+    "checking-accounts.md#other-service-fees": [
+        "Paper statement with Basic Checking: $2 per month.",
+        "Paper statement with Plus Checking: Free.",
+        "Cashier's check with Basic Checking: $8.",
+        "Cashier's check with Plus Checking: Free.",
+        "Stop payment with Basic Checking: $30.",
+        "Stop payment with Plus Checking: $30.",
+        "Replacement debit card, standard delivery with Basic Checking: Free.",
+        "Replacement debit card, standard delivery with Plus Checking: Free.",
+        "Replacement debit card, expedited delivery with Basic Checking: $15.",
+        "Replacement debit card, expedited delivery with Plus Checking: $15.",
+    ],
+    "wire-transfers.md#wire-fees": [
+        "Outgoing domestic wire, sent online: $25.",
+        "Outgoing domestic wire, sent at a branch: $30.",
+        "Outgoing international wire, sent online: $40.",
+        "Outgoing international wire, sent at a branch: $50.",
+    ],
+    "wire-transfers.md#cutoff-times": [
+        "Domestic wire cutoff: 4:00 p.m. Eastern Time.",
+        "International wire cutoff: 2:00 p.m. Eastern Time.",
+    ],
+    "mortgages.md#loan-types-and-rates": [
+        "Mortgage loan, 30-year fixed: the starting interest rate is 6.40%.",
+        "Mortgage loan, 15-year fixed: the starting interest rate is 5.70%.",
+        "Mortgage loan, 5/6 adjustable (fixed for 5 years, then adjusts every 6 months): "
+        "the starting interest rate is 5.95%.",
+    ],
+    "mortgages.md#down-payment-requirements": [
+        "Primary home: the minimum down payment is 5%.",
+        "Second home: the minimum down payment is 10%.",
+        "Investment property: the minimum down payment is 20%.",
+    ],
+}
+
+
+def test_real_tables_become_these_sentences():
+    documents = read_documents(DATA_DIR)
+    chunks = {c.id: c.text for source, text in documents.items() for c in chunk_document(source, text)}
+    with_tables = {
+        f"{source}#{slug(section.heading)}"
+        for source, text in documents.items()
+        for section in parse_sections(text)
+        if "|" in section.body
+    }
+    assert with_tables == set(REAL_TABLES)
+    assert len(TABLE_SENTENCES) == len(REAL_TABLES)  # no unused wording
+    for id, sentences in REAL_TABLES.items():
+        assert "\n".join(sentences) in chunks[id]
+    assert not any("|" in text for text in chunks.values())
+
+
+def test_every_real_table_value_is_kept():
+    for source, text in read_documents(DATA_DIR).items():
+        chunks = {c.id: c.text for c in chunk_document(source, text)}
+        for section in parse_sections(text):
+            table = [line for line in section.body.splitlines() if line.startswith("|")]
+            for row in table[2:]:
+                for cell in row.strip("|").split("|"):
+                    assert cell.strip() in chunks[f"{source}#{slug(section.heading)}"]
+
+
+def test_real_ids_come_from_the_headings_and_nothing_splits():
+    for source, text in read_documents(DATA_DIR).items():
+        assert [c.id for c in chunk_document(source, text)] == [
+            f"{source}#{slug(section.heading)}" for section in parse_sections(text)
+        ]
 
 
 # --- Size cap ---

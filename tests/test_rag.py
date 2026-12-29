@@ -11,6 +11,7 @@ import pytest
 from anthropic import Anthropic, DefaultHttpxClient
 from anthropic.types import Message
 
+from app.ingest import DATA_DIR, chunk_document, read_documents
 from app.rag import (
     CHUNK_LIMIT,
     NOT_FOUND,
@@ -190,7 +191,7 @@ def test_repeated_citations_are_listed_once(ask):
 
 
 def test_quote_may_differ_in_spacing_and_apostrophes(ask):
-    quote = "per item, up to  $1,000. Fernhollow Bank’s limit."
+    quote = "The fee is $28 per item, up to  $1,000. Fernhollow Bank’s limit."
     assert ask(FEE | {"quote": quote}).outcome == "answered"
 
 
@@ -248,14 +249,39 @@ def test_false_evidence_rejects_the_whole_answer(ask, change, problem):
     ("The limit is $1.", "1"),  # nor is part of 1,000
     ("The fee is $28.50 or 3%.", "28.50, 3"),
     ("Refunded by 11 p.m.", "11"),  # true, but from a chunk it didn't cite
+    ("The fee is $1,000.", "1,000"),  # in the cited chunk, but not in the quote
 ])
-def test_numbers_must_come_from_the_cited_chunk(ask, sentence, numbers):
+def test_numbers_must_come_from_the_quote(ask, sentence, numbers):
     result = ask(FEE | {"sentence": sentence}, REFUND)
     assert (result.outcome, result.text) == ("rejected", NOT_FOUND)
     assert result.failed_passages == [
-        FailedPassage(sentence, f"Numbers not in the cited chunk: {numbers}")
+        FailedPassage(sentence, f"Numbers not in the quote: {numbers}")
     ]
     assert result.rejected_citations == []  # the quote itself was real
+
+
+def test_price_from_the_wrong_table_column_is_rejected():
+    """The real wire fees: $30 is the branch price, not the online one."""
+    [fees] = [
+        chunk for chunk in chunk_document("wire-transfers.md", read_documents(DATA_DIR)["wire-transfers.md"])
+        if chunk.section == "Wire Fees"
+    ]
+    store = InMemoryStore()
+    store.replace_chunks(fees.source, [
+        Chunk(fees.id, fees.source, fees.section, fees.text, vector(1.0))
+    ])
+
+    def outcome(price):
+        reply = reply_text({
+            "chunk_id": fees.id,
+            "quote": "Outgoing domestic wire, sent online: $25.",
+            "sentence": f"A domestic wire costs {price} online.",
+        })
+        client = FakeClient(Message.model_validate(message_json(reply)))
+        return answer_question("Question?", store, FakeEmbedder(), client, "test-model").outcome
+
+    assert outcome("$25") == "answered"
+    assert outcome("$30") == "rejected"
 
 
 def test_empty_sentence_is_rejected(ask):
