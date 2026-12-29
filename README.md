@@ -14,6 +14,6 @@ A learning build: a chat assistant for a fictional bank. It answers policy quest
 
 ## Status
 
-Status: in progress, Phase 0 setup done. The features above are planned and not built yet.
+In progress. Policy answers with citations, customer memory and the chat UI are built. The semantic cache is planned and not built yet.
 
 Built with [Claude Code](https://claude.com/claude-code).

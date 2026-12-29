@@ -280,6 +280,21 @@ def unsupported_numbers(sentence: str, quote: str) -> list[str]:
     return sorted(set(NUMBER.findall(sentence)) - set(NUMBER.findall(quote)))
 
 
+def statement_problems(statement: Statement, source: Source | None) -> list[str]:
+    """Why a statement can't be shown; empty if it passed. `source` is the one
+    it cites, or None if that id wasn't in the request."""
+    problems = []
+    if source is None:
+        problems.append("The cited chunk wasn't in this request")
+    elif not quote_is_real(statement.quote, source.text):
+        problems.append("The quote isn't in the cited chunk")
+    elif numbers := unsupported_numbers(statement.sentence, statement.quote):
+        problems.append(f"Numbers not in the quote: {', '.join(numbers)}")
+    if not statement.sentence.strip():
+        problems.append("The sentence is empty")
+    return problems
+
+
 def stopped_early(message: Message) -> str | None:
     """Why the reply can't be used, if it didn't end normally.
 
@@ -335,25 +350,16 @@ def check_reply(
     statements.extend(reply.statements)
     sentences = []
     for statement in statements:
-        problems = []
         source = sources.get(statement.chunk_id)
         if source is None or not quote_is_real(statement.quote, source.text):
-            problems.append(
-                "The cited chunk wasn't in this request" if source is None
-                else "The quote isn't in the cited chunk"
-            )
             rejected_citations.append(RejectedCitation(statement.chunk_id, statement.quote))
         else:
-            if numbers := unsupported_numbers(statement.sentence, statement.quote):
-                problems.append(f"Numbers not in the quote: {', '.join(numbers)}")
             # The citation comes from our source, not from the reply.
             if source.citation not in citations:
                 citations.append(source.citation)
             label = CUSTOMER_SAID if source.kind == "customer_said" else ""
             sentences.append(label + statement.sentence.strip())
-        if not statement.sentence.strip():
-            problems.append("The sentence is empty")
-        if problems:
+        if problems := statement_problems(statement, source):
             failed_passages.append(FailedPassage(statement.sentence, "; ".join(problems)))
 
     status = reply.status.lower()

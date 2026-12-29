@@ -75,7 +75,7 @@ CB_BUCKET=tbank_test python docker/create_indexes.py
 python -m app.ingest              # load policies, FAQ and customers; clears the answer cache (safe to re-run)
 pytest                      # run tests; Couchbase cases need CB_TEST_BUCKET, else they skip
 RUN_LIVE_CLAUDE_TESTS=1 pytest tests/test_rag_live.py tests/test_memory_live.py -rP   # real Claude calls: spends API credits
-streamlit run <app entry>   # entry point not created yet; update this line when it exists
+streamlit run streamlit_app.py   # the chat UI, on this computer only; each question spends API credits
 ```
 
 Update this section as scripts are added (for example Docker startup, bucket/index setup, and document ingestion).
