@@ -57,6 +57,7 @@ Bucket `tbank`:
 - **Small steps.** Ask before big changes: new dependencies, schema or collection changes, changes to the storage interface, restructuring, or anything hard to undo.
 - **Explain before moving on.** After each step, explain in plain language what you built and how it works, then add a dated entry to `docs/build-log.md` that covers what was built, why, how it works, docs consulted, and open questions.
 - **Commit at the end of each session** with clear, descriptive messages. Never commit `.env`.
+- Before rewriting, replacing or overwriting any working file, commit the current version first. Before any command that overwrites files, check that a backup step succeeded, and stop if it didn't.
 - Write or update pytest tests alongside the code they cover.
 - Everything the app does must be explainable. Every answer result records its outcome, reason, citations, rejected citations, failed passages, chunks used and token counts, and nothing is hidden or silently dropped.
 - Document every live test run in `docs/build-log.md`: date, model, each question, its outcome and reason, tokens and approximate cost. For any failure, include the failed passage and what we changed in response (or why we changed nothing).

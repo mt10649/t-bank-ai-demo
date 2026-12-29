@@ -553,3 +553,30 @@ The first design (API citations plus the allow-list) was overwritten before it w
 **Test count:** the suite went from 124 to 104 tests because `tests/test_rag.py` went from 57 to 37. No other test file changed. 23 of the old tests covered the allow-list, which no longer exists.
 
 **Lesson:** commit a working version before replacing its design.
+
+## 2026-12-29: Live test run 8 (the committed v2, 12 questions, 2 rounds)
+
+**Why:** while putting v1 into git, a failed backup command let v1 overwrite the new, uncommitted v2 files. v2 was rebuilt by rerunning the scripts that first created it, and then committed as `013ebca`. This run checks that the committed version really works.
+
+- **Version:** `013ebca`, with no uncommitted changes
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 24 of 24 passed. No failed passages and no rejected citations.
+- **Tokens:** 32,332 in, 1,866 out. The input is identical to run 7, as expected if the prompt and chunks are the same.
+- **Cost:** $0.0042
+
+| Question | Outcome | Reason | Answer | Chunks cited | Tokens in / out, each call |
+|---|---|---|---|---|---|
+| How many reward points do I earn with the Fernhollow credit card? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,394 / 18 |
+| Can I buy Bitcoin through Fernhollow Bank? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,345 / 18 |
+| What is the interest rate on a home equity line of credit? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,369 / 18 |
+| What is the most cash I can take out of an ATM in one day? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,358 / 18 |
+| What fee do I pay when I use my debit card in a foreign country's shops? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,455 / 18 |
+| How much is the overdraft fee? | `answered` x2 | Every statement passed our checks | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). | `overdraft.md#overdraft-fees` | 1,276 / 116 |
+| What is the APY on a 24-month CD? | `answered` x2 | Every statement passed our checks | The APY on a 24-month CD is 3.80%. | `certificates-of-deposit.md#terms-and-rates` | 1,525 / 86 |
+| How long can I lock a mortgage rate at no cost? | `answered` x2 | Every statement passed our checks | A mortgage rate can be locked for 45 days at no cost. | `mortgages.md#rate-locks` | 1,265 / 87 |
+| What does an online domestic wire cost, and how much is the overdraft fee? | `answered` x2 | Every statement passed our checks | An online outgoing domestic wire costs $25. The overdraft fee is $28 per item. | `wire-transfers.md#wire-fees`, `overdraft.md#overdraft-fees` | 1,373 / 166 |
+| How much do I need to open a CD, and how much to open High-Yield Savings? | `answered` x2 | Every statement passed our checks | A CD requires a minimum opening deposit of $500 for every term. High-Yield Savings requires $1,000 to open. | `certificates-of-deposit.md#minimum-deposit`, `savings-accounts.md#minimum-opening-deposit` | 1,218 / 171 |
+| How much is the overdraft fee, and can I pay it with a credit card? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). The policies I have don't cover the rest of your question. | `overdraft.md#overdraft-fees` | 1,327 / 119 |
+| What is the starting rate on a 30-year fixed mortgage, and how many days does loan approval take? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The starting interest rate on a 30-year fixed mortgage is 6.40%. The policies I have don't cover the rest of your question. | `mortgages.md#loan-types-and-rates` | 1,261 / 98 |
+
+**What we changed:** no code, because there were no failures. Added a working rule to `CLAUDE.md`: commit a working file before replacing it, and stop if a backup step fails.
