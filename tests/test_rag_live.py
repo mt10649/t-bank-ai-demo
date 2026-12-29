@@ -162,3 +162,25 @@ def test_claude_says_when_only_part_is_covered(ask, question, facts, evidence):
     result = ask(question)
     check_answer(result, facts, evidence)
     assert result.text.endswith(PARTLY_COVERED), explain(result)
+
+
+# Each answer sits in a table, next to a value from the wrong column.
+@pytest.mark.parametrize(("question", "fact", "wrong", "sections"), [
+    (
+        "How much does it cost to send a domestic wire at a branch?",
+        "$30",
+        "$25",
+        [Citation("wire-transfers.md", "Wire Fees"),
+         Citation("faq.md", "How much does it cost to send a wire?")],
+    ),
+    (
+        "What does a cashier's check cost with Basic Checking?",
+        "$8",
+        "free",
+        [Citation("checking-accounts.md", "Other Service Fees")],
+    ),
+])
+def test_claude_reads_the_right_table_column(ask, question, fact, wrong, sections):
+    result = ask(question)
+    check_answer(result, [fact], [sections])
+    assert wrong not in result.text.lower(), explain(result)
