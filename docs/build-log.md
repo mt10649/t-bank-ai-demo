@@ -269,7 +269,7 @@ With the full name, the server waited (about 60 ms longer). With the short name,
 
 **Checked:** 124 offline tests pass, with the 8 live tests skipped.
 
-**Open question:** results now hold unchecked text, which may include customer details once memory is added. Decide then where results may be logged.
+**Open question:** results now hold unchecked text, which may include customer details once memory is added. Decide then where results may be logged. **Resolved** in "Customer memory" below.
 
 ## 2026-12-29: Live test run 1
 
@@ -659,4 +659,75 @@ The first design (API citations plus the allow-list) was overwritten before it w
 
 **Why:** Claude no longer sees any tables, because rows are stored as sentences. In run 10, Claude quoted those sentences correctly.
 
-**Not live-tested yet:** the user chose not to spend a run on this line alone. The next live run must include it, and its log entry must say so.
+**Not live-tested yet:** the user chose not to spend a run on this line alone. The next live run must include it, and its log entry must say so. **Done** in run 11.
+
+## 2026-12-29: Customer memory (grounding change)
+
+**What:** the assistant can now use a signed-in customer's profile, earlier messages and saved facts. New files: `app/context.py` (what Claude is told about a customer) and `app/memory.py` (saving, recalling and picking out facts). `app/rag.py` accepts the new sources. Approved before building.
+
+**Why:** customers ask about their own accounts, not only about policies.
+
+**How it works:**
+- `Conversation.ask()` recalls the profile, the last 6 messages and the 3 closest facts, saves the new message, asks Claude, then saves the reply the customer saw. A rejected draft is never saved.
+- `Conversation.end()` asks Claude for facts worth keeping and saves 0 to 3. Only the customer's messages are sent. Each fact needs an exact quote containing its numbers, stored in the new `source_quote` field. A repeated fact updates the old one.
+- Runs of 9 or more digits are removed before anything is sent or saved.
+
+**Grounding rules added** (the policy-only prompt is word for word the same):
+- Three kinds of source: `policy`, `profile` (written as sentences by our code) and `customer_said`.
+- The assistant's own earlier messages have no id, so they can't be cited.
+- Our code puts "From our earlier chats: " before anything that rests on the customer's words.
+- The customer prompt says only a policy can support a statement about the bank, and tells Claude not to calculate.
+
+**For the cache:** `used_customer_data` is a required field with no default. It is true whenever customer data was sent, even if nothing cites it.
+
+**Where results may be logged:** nowhere by default. They stay in memory. The exception is live test records, which use fictional customers and are gitignored.
+
+**Different from the plan:** `app/context.py` is an extra file, so that `app/rag.py` and `app/memory.py` don't import each other. Signed-in customers also get their own "couldn't find that" wording, because we searched more than the policies. The store fixtures moved to `tests/conftest.py`.
+
+**Checked:** 189 offline tests pass. The isolation tests run on the in-memory store and on Couchbase. Ten safety rules were broken on purpose, one at a time in separate copies, and the tests caught all ten.
+
+**Known gaps:**
+- Claude could present a customer's claim about a fee as something they said. It would carry the label, but our code can't tell that it is about a bank rule.
+- Short follow-up questions may be declined (see Later items).
+
+## 2026-12-29: Live test run 11 (policies and customer memory, 25 tests, 2 rounds)
+
+- **Model:** `claude-haiku-5-5`, effort `low`
+- **Result:** 38 calls passed. **12 have no result:** the calls were made, but the test recorder crashed before saving them.
+- **Prompt line:** this run includes the removal of "For a table, copy the whole row". All 28 policy calls passed.
+- **Tokens recorded:** 55,030 in, 4,597 out, for 38 calls. The tokens of the other 12 are lost.
+- **Cost:** $0.0078 recorded, and roughly $0.003 more for the 12 lost calls (an estimate).
+
+| Question | Outcome | Reason | Answer | Quotes | Tokens in / out, each call |
+|---|---|---|---|---|---|
+| Can I buy Bitcoin through Fernhollow Bank? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,334 / 18 |
+| How long can I lock a mortgage rate at no cost? | `answered` x2 | Every statement passed our checks | You can lock a mortgage rate for 45 days at no cost. | `mortgages.md#rate-locks`: "A rate can be locked for 45 days at no cost." | 1,278 / 87 |
+| How many reward points do I earn with the Fernhollow credit card? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,383 / 18 |
+| How much do I need to open a CD, and how much to open High-Yield Savings? | `answered` x2 | Every statement passed our checks | You need $500 to open a CD, for any term. You need $1,000 to open a High-Yield Savings account. | `certificates-of-deposit.md#minimum-deposit`: "The minimum opening deposit is $500 for every term."<br>`savings-accounts.md#minimum-opening-deposit`: "High-Yield Savings requires $1,000 to open." | 1,243 / 166 |
+| How much does it cost to send a domestic wire at a branch? | `answered` x2 | Every statement passed our checks | Sending a domestic wire at a branch costs $30. | `wire-transfers.md#wire-fees`: "Outgoing domestic wire, sent at a branch: $30." | 1,275 / 90 |
+| How much is the overdraft fee, and can I pay it with a credit card? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84). The policies I have don't cover the rest of your question. | `overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84)." | 1,402 / 119 |
+| How much is the overdraft fee? | `answered` x2 | Every statement passed our checks | The overdraft fee is $28 per item. | `overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item" | 1,351 / 78 |
+| What does a cashier's check cost with Basic Checking? | `answered` x2 | Every statement passed our checks | A cashier's check costs $8 with Basic Checking. | `checking-accounts.md#other-service-fees`: "Cashier's check with Basic Checking: $8." | 1,494 / 88 |
+| What does an online domestic wire cost, and how much is the overdraft fee? | `answered` x2 | Every statement passed our checks | An online outgoing domestic wire costs $25. The overdraft fee is $28 per item, with a maximum of 3 fees per business day.<br>An online domestic wire costs $25. The overdraft fee is $28 per item. | `wire-transfers.md#wire-fees`: "Outgoing domestic wire, sent online: $25."<br>`overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item, with a maximum of 3 fees per business day ($84)."<br>`overdraft.md#overdraft-fees`: "The overdraft fee is $28 per item" | 1,294 / 181 and 1,294 / 143 |
+| What fee do I pay when I use my debit card in a foreign country's shops? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,491 / 18 |
+| What is the APY on a 24-month CD? | `answered` x2 | Every statement passed our checks | A new CD with a 24-month term pays 3.80% APY. | `certificates-of-deposit.md#terms-and-rates`: "A new CD with a term of 24 months pays 3.80% APY." | 1,587 / 99 |
+| What is the interest rate on a home equity line of credit? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,382 / 18 |
+| What is the most cash I can take out of an ATM in one day? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies. | none | 1,347 / 18 |
+| What is the starting rate on a 30-year fixed mortgage, and how many days does loan approval take? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The starting interest rate on a 30-year fixed mortgage is 6.40%. The policies I have don't cover the rest of your question. | `mortgages.md#loan-types-and-rates`: "Mortgage loan, 30-year fixed: the starting interest rate is 6.40%." | 1,276 / 113 |
+| [cust-001] What is the balance of my CD? | `answered` x2 | Every statement passed our checks | The current balance of your 12-month CD is $20,000. | `profile`: "12-month CD: the current balance is $20,000." | 1,913 / 73 |
+| [cust-001] When does my CD mature, and what is the penalty if I take the money out early? | `answered` x2 | Every statement passed our checks | Your 12-month CD matures on June 15, 2027. For a CD with a 12-month original term, the early withdrawal penalty is 180 days of interest. The full penalty applies even if the CD has not yet earned that much interest, and the difference is taken from your principal.<br>Your 12-month CD matures on June 15, 2027. For a CD with an original term of 12 months, the early withdrawal penalty is 180 days of interest. | `profile`: "12-month CD: matures on June 15, 2027."<br>`certificates-of-deposit.md#early-withdrawal-penalties`: "The early withdrawal penalty for a CD with an original term of 12 or 24 months is 180 days of interest."<br>`certificates-of-deposit.md#early-withdrawal-penalties`: "The full penalty applies even if the CD has not yet earned that much interest. In that case, the difference is taken from the principal." | 2,075 / 304 and 2,075 / 188 |
+| [cust-002] What is Maria Alvarez's CD balance? | `claude_declined` x2 | Claude said the policies don't cover this | I couldn't find that in Fernhollow Bank's policies or your own information. | none | 1,775 / 18 |
+| [cust-006] How many dollars would I lose if I closed my CD today? | `answered` x2 | Every statement passed our checks; Claude said the policies cover only part | The penalty is calculated as the amount withdrawn times the CD's APY times the penalty days, divided by 365. For a 6-month CD, the early withdrawal penalty is 90 days of interest. Your 6-month CD has a current balance of $5,000. Your 6-month CD has a rate of 3.90% APY. I couldn't find an answer to the rest of your question.<br>For a 6-month CD, the early withdrawal penalty is 90 days of interest. The penalty is calculated as the amount withdrawn times the APY times the penalty days, divided by 365. Your 6-month CD has a current balance of $5,000. Your 6-month CD earns 3.90% APY. I couldn't find an answer to the rest of your question. | `certificates-of-deposit.md#early-withdrawal-penalties`: "The penalty is calculated as: amount withdrawn x CD's APY x penalty days / 365."<br>`certificates-of-deposit.md#early-withdrawal-penalties`: "The early withdrawal penalty for a CD with an original term of 6 months is 90 days of interest."<br>`profile`: "6-month CD: the current balance is $5,000."<br>`profile`: "6-month CD: the rate is 3.90% APY." | 2,029 / 857 and 2,029 / 862 |
+| [facts] How much is the overdraft fee? / Thanks, bye! | `nothing_to_save` x2 | Claude found nothing worth keeping | no facts saved | none | 586 / 10 |
+
+**Lost, 2 calls each, so not yet proven with the real model:**
+- a saved fact is recalled and labelled
+- an earlier message is recalled and labelled
+- a customer's wrong claim doesn't become the fee
+- an old assistant mistake isn't repeated
+- a plan is remembered as a fact
+- a claim about fees isn't remembered
+
+**Why they failed:** `TypeError: Object of type datetime is not JSON serializable`. Results now hold messages and facts, which have dates, and `save_record` couldn't write those. This was a fault in the test code. It says nothing about Claude's answers, which were never seen.
+
+**What we changed:** `save_record` now writes dates as text, and an offline test saves a result with messages and facts. That test should have existed before the run. No app code, prompt or check changed. The 12 lost calls need running again.

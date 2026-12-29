@@ -55,7 +55,8 @@ def save_record(question, model, result, path=RECORD_FILE):
     record |= without_embeddings(asdict(result))
     path.parent.mkdir(exist_ok=True)
     with path.open("a", encoding="utf-8") as file:
-        file.write(json.dumps(record, ensure_ascii=False) + "\n")
+        # default=str: messages and facts hold datetimes, which JSON has no type for.
+        file.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
 
 
 def connect():

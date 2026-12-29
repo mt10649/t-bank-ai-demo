@@ -31,6 +31,7 @@ from app.rag import (
 )
 from app.store.base import EMBEDDING_DIMENSIONS, Chunk, Citation, Customer, Fact, Match, Turn
 from app.store.in_memory_store import InMemoryStore
+from test_rag_live import save_record
 
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 FEES = "overdraft.md#overdraft-fees"
@@ -560,3 +561,20 @@ def test_facts_can_be_retried_after_an_api_error(memory_store):
     with pytest.raises(RuntimeError):
         maria.end()
     assert maria.end().outcome == "nothing_to_save"
+
+
+# --- The live tests' recorder ---
+
+
+def test_live_records_can_hold_messages_and_facts(memory_store, tmp_path):
+    """A live call costs money, so its record must never fail to save."""
+    client = FakeClient(DECLINE, facts(("I am retiring in May", "The customer is retiring in May.")))
+    maria = chat(memory_store, client)
+    path = tmp_path / "records.jsonl"
+    save_record("question", "test-model", maria.ask("I am retiring in May"), path)
+    save_record("facts", "test-model", maria.end(), path)
+    answered, remembered = [json.loads(line) for line in path.read_text().splitlines()]
+    assert answered["context"]["facts"][0]["item"]["text"] == "The customer wants to buy a lake cottage."
+    assert answered["context"]["turns"][0]["text"] == "I want to buy a lake cottage"
+    assert remembered["saved"][0]["source_quote"] == "I am retiring in May"
+    assert "embedding" not in path.read_text()
