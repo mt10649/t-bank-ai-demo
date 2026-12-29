@@ -79,7 +79,8 @@ class Fact:
     id: str
     customer_id: str
     text: str
-    embedding: list[float]
+    source_quote: str  # the customer's own words that the fact came from
+    embedding: list[float]  # of the text
     created_at: datetime
 
     def __post_init__(self) -> None:

@@ -301,6 +301,7 @@ class CouchbaseStore(Store):
             "id": fact.id,
             "customer_id": fact.customer_id,
             "text": fact.text,
+            "source_quote": fact.source_quote,
             "embedding": fact.embedding,
             "embedding_unit": unit_vector(fact.embedding),
             "created_at": fact.created_at.isoformat(),
@@ -314,7 +315,10 @@ class CouchbaseStore(Store):
         only_this_customer = TermQuery(customer_id, field="customer_id")
         docs = self._vector_search("facts", embedding, limit, prefilter=only_this_customer)
         facts = [
-            Fact(d["id"], d["customer_id"], d["text"], d["embedding"], to_datetime(d["created_at"]))
+            Fact(
+                d["id"], d["customer_id"], d["text"], d["source_quote"],
+                d["embedding"], to_datetime(d["created_at"]),
+            )
             for d in docs
             if d["customer_id"] == customer_id  # belt and braces
         ]

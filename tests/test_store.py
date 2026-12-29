@@ -83,7 +83,7 @@ def turn(id, customer_id="maria", minutes=0):
 
 
 def fact(id, embedding, customer_id="maria"):
-    return Fact(id, customer_id, f"text of {id}", embedding, NOW)
+    return Fact(id, customer_id, f"text of {id}", f"quote for {id}", embedding, NOW)
 
 
 def answer(id, embedding, expires_at=NOW + HOUR):
@@ -139,6 +139,14 @@ def test_recent_turns_returns_latest_messages_oldest_first(store):
         store.add_turn(turn(id, minutes=minutes))
     store.add_turn(turn("other", customer_id="devon", minutes=4))
     assert [t.id for t in store.recent_turns("maria", limit=2)] == ["second", "third"]
+
+
+def test_a_fact_comes_back_exactly_as_saved(store):
+    saved = fact("a", vector(1))
+    store.save_fact(saved)
+    [match] = store.search_facts("maria", vector(1), limit=1)
+    assert match.item == saved
+    assert match.item.source_quote == "quote for a"
 
 
 def test_search_facts_never_returns_another_customers_facts(store):

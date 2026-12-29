@@ -7,6 +7,9 @@ Plain-language notes on what was built, why, and how it works. Newest entries at
 Agreed for later, not designed or built yet.
 
 - **Hybrid retrieval for chunks** (logged 2026-12-29): combine vector search, keyword search and metadata filters. It may need a change to `search_chunks` in the `Store` interface, so ask before starting. Design it for both Couchbase and Postgres, with nothing backend-specific in the interface.
+- **Spotting general questions** (logged 2026-12-29): the cache phase needs a step that recognises general questions and answers them without customer data. Every answer to a signed-in customer is marked `used_customer_data`, so without this step none can be cached and the demo's cache-hit step can't work.
+- **Rewriting follow-up questions** (logged 2026-12-29): a question such as "and at a branch?" needs rewriting with recent context before the policy search, which sees only the new question.
+- **A calculator in our own code** (logged 2026-12-29): for questions such as "what would closing my CD early cost me?". Our code does the sum and shows the working. Claude doesn't calculate.
 
 ## 2026-12-16: Project guidance (CLAUDE.md)
 
