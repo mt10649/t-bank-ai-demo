@@ -620,7 +620,7 @@ The first design (API citations plus the allow-list) was overwritten before it w
 **Open questions:**
 - Claude could still quote the branch sentence and write "online". The record would show it, but the checks wouldn't catch it.
 - The number check doesn't cover words, such as "free" for a service that isn't.
-- The prompt still says "For a table, copy the whole row", which no longer applies. It does no harm, and changing the prompt needs approval.
+- The prompt still says "For a table, copy the whole row", which no longer applies. It does no harm, and changing the prompt needs approval. **Removed** in the next prompt change, below.
 
 ## 2026-12-29: Live test run 10 (after the change, 14 questions, 2 rounds)
 
@@ -649,3 +649,11 @@ The first design (API citations plus the allow-list) was overwritten before it w
 **What it shows:** nothing got worse, and every quote from a former table now names its row and column.
 
 **What we changed:** nothing. There were no failures.
+
+## 2026-12-29: Removed an outdated prompt line (grounding change)
+
+**What:** removed "For a table, copy the whole row." from `SYSTEM_PROMPT` in `app/rag.py`. The user asked for this.
+
+**Why:** Claude no longer sees any tables, because rows are stored as sentences. In run 10, Claude quoted those sentences correctly.
+
+**Not live-tested yet:** the user chose not to spend a run on this line alone. The next live run must include it, and its log entry must say so.

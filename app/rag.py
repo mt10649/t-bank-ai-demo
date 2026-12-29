@@ -60,8 +60,7 @@ Set status to:
 
 Each statement is one sentence for the customer, with its evidence:
 - chunk_id: the id of the one chunk that supports the sentence
-- quote: the words in that chunk that support the sentence, copied exactly. \
-For a table, copy the whole row.
+- quote: the words in that chunk that support the sentence, copied exactly.
 - sentence: one short, plain sentence that says only what the quote supports. \
 Write numbers as digits, as the policy does.
 
