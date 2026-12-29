@@ -165,6 +165,18 @@ def test_an_answer_shows_its_sources(open_page):
     ]
 
 
+def test_the_panel_keeps_claudes_wording(open_page):
+    page, _ = open_page(
+        answer(COTTAGE | {"sentence": "You told us you want to buy a lake cottage."}), customer="maria"
+    )
+    ask(page, "What do I want?")
+    outside, tabs = bubble(page)
+    assert f"{CUSTOMER_SAID}You want to buy a lake cottage." in outside
+    assert "told us you" not in outside
+    assert "Sentence: You told us you want to buy a lake cottage." in tabs["Sentences"]
+    assert "You told us you want" in tabs["Raw reply"]
+
+
 def test_a_rejected_draft_appears_only_in_the_panel(open_page):
     page, _ = open_page(answer(BALANCE, FEE | {"sentence": "The fee is $99."}), customer="maria")
     ask(page, "What is the fee?")
@@ -203,7 +215,7 @@ def test_the_panel_shows_everything(open_page):
     ]
     for text in ("Sentence: The fee is $28.", "Quote: The fee is $28 per item",
                  "Source: overdraft.md, Overdraft Fees [overdraft.md#overdraft-fees]",
-                 "Label added by our code", "Source: not in this request [made-up.md#a]",
+                 f"With the label our code adds: {CUSTOMER_SAID}You want", "Source: not in this request [made-up.md#a]",
                  "Failed: The cited chunk wasn't in this request",
                  "Rejected citation: [made-up.md#a] Most banks do"):
         assert text in tabs["Sentences"]

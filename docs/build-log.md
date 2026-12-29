@@ -11,6 +11,7 @@ Agreed for later, not designed or built yet.
 - **Rewriting follow-up questions** (logged 2026-12-29): a question such as "and at a branch?" needs rewriting with recent context before the policy search, which sees only the new question.
 - **A calculator in our own code** (logged 2026-12-29): for questions such as "what would closing my CD early cost me?". Our code does the sum and shows the working. Claude doesn't calculate.
 - **No fee or rate numbers from customer statements alone** (logged 2026-12-29): a code rule that a sentence sourced from something the customer said can't carry a fee or rate number unless a policy chunk also supports it. Today such a sentence is only labelled "From our earlier chats". This is a grounding change, so show evidence first.
+- **A better reply to statements** (logged 2026-12-29): telling the assistant something, such as "I'm saving for a lake cottage", gets "I couldn't find that...". It should say something like "Thanks, I'll remember that." The message is already saved, but the reply mustn't promise a saved fact before the chat ends and one is really kept.
 
 ## 2026-12-16: Project guidance (CLAUDE.md)
 
@@ -878,6 +879,19 @@ Each suspect was changed alone, three times. `new-rule` has the reworded prompt 
 
 **The failure:** "From our earlier chats: You told us your daughter starts college next September." The answer is right and its evidence passed, but the label is still doubled. The prompt change worked for the saved fact (2 of 2) and for the message on the page (1 of 1), but not for this message (0 of 2).
 
-**What we changed:** nothing yet. A second prompt change might not be reliable either, so the proposal is to remove the repeated words in our own code. That needs approval.
+**What we changed:** nothing yet. A second prompt change might not be reliable either, so the proposal is to remove the repeated words in our own code. That needs approval. **Fixed** in "Removed the double label in code" below.
 
 **Also noticed:** telling the assistant something, such as "I'm saving for a lake cottage", gets "I couldn't find that...". The message is saved and used later, but the reply reads badly.
+
+## 2026-12-29: Removed the double label in code (grounding change)
+
+**What:** when a sentence rests on the customer's own words, `shown_sentence()` in `app/rag.py` removes a leading "You told us" or "You told us that" before adding "From our earlier chats: ". Approved before the change.
+
+**Why:** run 15 showed that the prompt change alone wasn't reliable. Code works the same way every time.
+
+**How it works:**
+- It only applies to sentences sourced from the customer's words. Policy and profile sentences are never reworded.
+- It only applies when "you" or "your" comes next. Otherwise "You told us about your cottage" would become "About your cottage".
+- The checks still run on Claude's own sentence, and the record keeps it. The panel shows both versions.
+
+**Checked:** 222 offline tests pass, 8 of them new. Every saved live reply that cited the customer's words was also passed through the new code, and none is doubled any more. No live calls were made, because Claude is sent exactly the same request as before.

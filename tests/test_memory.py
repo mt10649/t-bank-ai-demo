@@ -324,6 +324,27 @@ def test_what_the_customer_said_is_labelled(ask, chunk_id, section):
     assert result.citations[1] == Citation("customer memory", section)
 
 
+@pytest.mark.parametrize(("sentence", "shown"), [
+    ("You told us you want a lake cottage.", "You want a lake cottage."),
+    ("You told us that you want a lake cottage.", "You want a lake cottage."),
+    ("you told us your dream is a lake cottage.", "Your dream is a lake cottage."),
+    ("You told us you’re buying a lake cottage.", "You’re buying a lake cottage."),
+    # Left alone, because the rest wouldn't be a sentence.
+    ("You told us about your lake cottage.", "You told us about your lake cottage."),
+    ("You want what you told us you want.", "You want what you told us you want."),
+])
+def test_the_label_is_not_repeated(ask, sentence, shown):
+    result = ask({"chunk_id": "fact-1", "quote": "to buy a lake cottage", "sentence": sentence})
+    assert result.text == CUSTOMER_SAID + shown
+    assert result.statements[0].sentence == sentence  # Claude's wording is kept
+
+
+def test_other_sentences_are_never_reworded(ask):
+    """Only our label makes "You told us" a repetition."""
+    sentence = "You told us your 12-month CD has a balance of $20,000."
+    assert ask(BALANCE | {"sentence": sentence}).text == sentence
+
+
 @pytest.mark.parametrize("chunk_id", ["message-2", "message-1", "maria-2", FEES, "profile"])
 def test_the_assistants_own_words_are_never_evidence(ask, chunk_id):
     """The assistant once said the fee is $12. No id makes that citable."""

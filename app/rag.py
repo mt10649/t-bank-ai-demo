@@ -295,6 +295,23 @@ def statement_problems(statement: Statement, source: Source | None) -> list[str]
     return problems
 
 
+# "You told us (that)" repeats our label. Removed only before "you" or "your", so
+# that "You told us about your cottage" doesn't become "About your cottage".
+REPEATED_LABEL = re.compile(r"you told us (?:that )?(?=you(?:r|['’]\w+)?\b)", re.IGNORECASE)
+
+
+def shown_sentence(statement: Statement, source: Source) -> str:
+    """The sentence as the customer sees it, labelled if it rests only on their
+    own words. The statement itself keeps Claude's wording."""
+    sentence = statement.sentence.strip()
+    if source.kind != "customer_said":
+        return sentence
+    if match := REPEATED_LABEL.match(sentence):
+        sentence = sentence[match.end():]
+        sentence = sentence[0].upper() + sentence[1:]
+    return CUSTOMER_SAID + sentence
+
+
 def stopped_early(message: Message) -> str | None:
     """Why the reply can't be used, if it didn't end normally.
 
@@ -357,8 +374,7 @@ def check_reply(
             # The citation comes from our source, not from the reply.
             if source.citation not in citations:
                 citations.append(source.citation)
-            label = CUSTOMER_SAID if source.kind == "customer_said" else ""
-            sentences.append(label + statement.sentence.strip())
+            sentences.append(shown_sentence(statement, source))
         if problems := statement_problems(statement, source):
             failed_passages.append(FailedPassage(statement.sentence, "; ".join(problems)))
 

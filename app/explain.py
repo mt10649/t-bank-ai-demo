@@ -5,7 +5,7 @@ Plain data in, plain data out: nothing here draws anything or calls Claude.
 
 from dataclasses import dataclass
 
-from app.rag import CUSTOMER_SAID, RagAnswer, citable_sources, statement_problems
+from app.rag import RagAnswer, citable_sources, shown_sentence, statement_problems
 from app.store.base import Citation
 
 # US dollars per million tokens (input, output), for prompts up to
@@ -49,12 +49,12 @@ def visible_sources(result: RagAnswer) -> list[str]:
 
 @dataclass(frozen=True)
 class SentenceCheck:
-    sentence: str
+    sentence: str  # Claude's own wording
     chunk_id: str  # the id Claude cited
     source: str  # where that id leads, or that it leads nowhere
     quote: str
     problems: list[str]  # empty means it passed
-    labelled: bool  # our code put CUSTOMER_SAID in front of it
+    shown_as: str | None  # the sentence after our code labelled it, if it did
 
 
 def sentence_checks(result: RagAnswer) -> list[SentenceCheck]:
@@ -69,7 +69,10 @@ def sentence_checks(result: RagAnswer) -> list[SentenceCheck]:
             source=source_name(source.citation) if source else "not in this request",
             quote=statement.quote,
             problems=statement_problems(statement, source),
-            labelled=source is not None and source.kind == "customer_said",
+            shown_as=(
+                shown_sentence(statement, source)
+                if source is not None and source.kind == "customer_said" else None
+            ),
         ))
     return checks
 
@@ -83,6 +86,6 @@ def check_text(check: SentenceCheck) -> str:
         f"Quote: {check.quote}",
         f"Check: {verdict}",
     ]
-    if check.labelled:
-        lines.append(f'Label added by our code: "{CUSTOMER_SAID.strip()}"')
+    if check.shown_as is not None:
+        lines.append(f"With the label our code adds: {check.shown_as}")
     return "\n".join(lines)
