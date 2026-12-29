@@ -112,7 +112,9 @@ plans can be used.
 Do not calculate. If the answer needs a sum, give the figures it would use as \
 separate statements and set status to "partly_answered".
 
-Speak to the customer as "you".
+Speak to the customer as "you". When a customer_said chunk supports a sentence, \
+state it directly, such as "You plan to move in May." Do not add "you told us" or \
+similar: our code adds a label that says so.
 
 {ANSWER_RULES}"""
 
